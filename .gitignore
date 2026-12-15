@@ -1,0 +1,37 @@
+# KiCad backups and temp files
+*-backups/
+*.bak
+*.bck
+*.kicad_pcb-bak
+*.kicad_sch-bak
+*.kicad_prl
+*.lck
+_autosave-*
+\#auto_saved_files#
+fp-info-cache
+*~
+
+# Fabrication output (regenerate from source)
+gerbers/
+*.zip
+
+# Build output
+build/
+.pio/
+*.o
+*.elf
+*.hex
+
+# Python / SuperCollider scratch
+__pycache__/
+*.pyc
+
+# OS and editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Local Claude settings
+.claude/settings.local.json

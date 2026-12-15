@@ -1,0 +1,62 @@
+# Hardware
+
+Grounds: box GND connects to the Tracker through the USB plug and MIDI sleeves.
+Audio ground is separate and only connects through the Tracker's 3.5 mm output.
+Never join audio ground to box GND inside the box.
+
+## Phase 1-2 prototype (ESP32 only)
+TRS jack to Tracker MIDI in, Type B (Polyend):
+- GPIO17 -> 10 ohm -> ring
+- 3.3 V -> 33 ohm -> tip
+- GND -> sleeve
+Power the ESP32 over its own USB.
+
+## MIDI thru, hardware only (no ESP32)
+Tracker MIDI out (TRS Type B) -> H11L1 -> 74HCT14 -> DIN and TRS.
+- Tracker tip -> 220 ohm -> H11L1 pin 1. Ring -> pin 2. 1N4148 across 1-2, stripe to pin 1.
+- H11L1: pin 6 = 5 V, pin 5 = GND, pin 4 (output) pulled to 5 V with 470 ohm.
+- H11L1 pin 4 -> 74HCT14 pin 1. Pin 2 -> pin 3. Pin 4 = DIN stage.
+  Pin 2 -> pin 5, pin 6 = TRS stage. Pins 14 = 5 V, 7 = GND. Unused inputs 9, 11, 13 to GND.
+- DIN: 74HCT14 pin 4 -> 220 ohm -> DIN pin 5. 5 V -> 220 ohm -> DIN pin 4. DIN pin 2 = GND.
+- TRS out: 74HCT14 pin 6 -> 220 ohm -> A/B switch. 5 V -> 220 ohm -> A/B switch.
+  Sleeve = GND.
+- Type B: tip = source (DIN 4), ring = data (DIN 5). Type A: tip = data, ring = source.
+- A/B switch: DPDT swapping tip and ring.
+
+## TRS MIDI in
+A/B switch (same DPDT idea) -> 220 ohm -> H11L1 pin 1, ring side -> pin 2, 1N4148 across.
+Sleeve not connected. H11L1 pin 6 = 3.3 V, pin 5 = GND, pin 4 -> GPIO16 with 470 ohm to 3.3 V.
+
+## Encoders
+- I2C: GPIO21 SDA, GPIO22 SCL, 4.7k pull-ups to 3.3 V.
+- MCP23017 #1 address 0x20 (A0-A2 GND). #2 address 0x21 (A0 to 3.3 V).
+  VDD 3.3 V, VSS GND, RESET to 3.3 V. Mirror INTA/INTB. INT -> GPIO26 and GPIO27.
+- Per chip, 4 encoders on GPA0-5 and GPB0-5 (A, B, switch each). Common pins to GND,
+  internal pull-ups on. Do not use GPA7 or GPB7 as inputs (output only on current parts).
+
+## Power
+- USB-C power-only socket: VBUS -> 2 A fuse -> 5 V rail. CC1 and CC2 each 5.1k to GND.
+- Add input filtering and over-voltage protection. No regulation needed if input is 5 V.
+- ESP32 dev board regulates its own 3.3 V from 5 V. Check current budget (about 500 mA).
+- Tracker USB-C plug: VBUS from the 5 V rail, GND, CC pin 22k to 5 V (advertises 1.5 A).
+  No data lines on this path unless using the isolator below.
+
+## USB data with isolation
+- Separate laptop USB-C data socket: D+, D-, GND, VBUS to isolator side 1 only.
+  CC1 and CC2 each 5.1k to laptop-side GND. Laptop VBUS never feeds the box.
+- Use a high-speed (480 Mbps) isolator, e.g. ADuM4165 on a ready-made module first.
+  The common ADuM3160 is 12 Mbps only.
+- Side 2 D+/D- -> Tracker plug. Side 2 powered from box 5 V.
+
+## Audio (passive, shielded)
+- Mini plug: tip -> L 1/4" tip, ring -> R 1/4" tip, sleeve -> both 1/4" sleeves.
+- Use shielded cable. Separate foil or copper-tape sub-enclosure with Kapton lining.
+- Foil connects to audio ground at ONE point, at the plug end. Keep foil off all other
+  grounds. Keep it away from the ESP32 antenna, regulator and USB wiring.
+- If hum remains: try a power bank, an isolated DC-DC stage, or isolation transformers
+  with a bypass switch on the outputs.
+
+## Enclosure
+- Direct plug-in design: plugs on small daughterboards or short flex leads.
+- Print a dummy to check port spacing and depth. Support the box so plugs carry no weight.
+- ESP32 antenna at an edge, clear of metal.

@@ -1,0 +1,64 @@
+# Firmware plan
+
+## Data flow
+Keyboard (BT HID) -> parse report -> key events -> key_map -> MIDI message ->
+output queue -> UART2 TX -> Tracker.
+Encoders (I2C) and TRS MIDI in (UART2 RX) feed the same output queue.
+
+## CC mapping (DRAFT, pin down with the adapted Tracker firmware)
+This section is the single source of truth for the CC numbers and values used by both
+the ESP32 and the adapted Tracker firmware. Status: DRAFT. It becomes FINAL only after
+the Tracker firmware has been tested receiving it. Record changes here with a date.
+
+## Typing protocol (DRAFT, part of the CC mapping)
+- Channel 16.
+- CC 20: character. Value = ASCII code, 0-127. Shift and Caps resolved on the ESP32,
+  so the value is the final character (e.g. Shift+2 -> '@' = 64).
+  Controls: Backspace 8, Tab 9, Enter 13, Esc 27, Delete 127.
+- CC 21: navigation and function keys (not text). Proposed values:
+  1 Up, 2 Down, 3 Left, 4 Right, 5 Home, 6 End, 7 PageUp, 8 PageDown,
+  16-27 F1-F12.
+- CC 22: modifier state bitmask (optional, for shortcuts). 1 Ctrl, 2 Alt, 4 Meta.
+  Send when it changes. Ctrl+letter is also expressible as ASCII 1-26; note that
+  Ctrl+H, Ctrl+I, Ctrl+M collide with Backspace, Tab, Enter (same as terminals).
+- Keys outside ASCII are ignored.
+- Receiver must act on every CC message, not only value changes (repeated letters).
+
+## Keyboard input
+- Parse HID input reports; detect presses by diffing against the previous report.
+- Standard boot report: byte 0 modifiers, byte 1 reserved, bytes 2-7 keycodes.
+- UNVERIFIED: the Pollux Pro may use a different report (NKRO bitmap, report IDs) in
+  Bluetooth mode. Log raw reports first and inspect the descriptor.
+- HID usage to ASCII tables: unshifted and shifted, US layout first.
+- Handle pairing, bonding to NVS, auto-reconnect after power cycle or keyboard sleep.
+
+## MIDI out
+- UART2 at 31250 baud, TX GPIO17. Full 3-byte messages. Single FreeRTOS queue,
+  single sender task.
+
+## Encoders (Phase 3)
+- 8 encoders, each A, B, push switch, on two MCP23017 (0x20, 0x21).
+- Interrupt driven via INT pins on GPIO26 and GPIO27; read both ports on interrupt.
+- Output relative CCs (proposal: 64 = no change, 65+ = clockwise steps, 63- = counter).
+  Alternative: two's-complement style. Confirm with the user.
+- Push switch: CC 127 / 0 on its own CC numbers.
+
+## MIDI in merge (Phase 4)
+- Parse RX stream into whole messages (handle running status on input).
+- Pass clock, start, stop, continue (real-time bytes) immediately, between messages.
+- Everything else goes through the shared output queue.
+
+## Tracker firmware adaptation (parallel to Phases 0-2)
+- Goal: the Tracker reacts to the typing CCs early, so the mapping is proven from the
+  receiving end before the ESP32 side is built around it.
+- Step 1: Tracker logs or displays incoming channel-16 CCs.
+- Step 2: CC 20 characters land in the text or pattern entry it will be used for;
+  CC 21 navigation moves the cursor.
+- Step 3: reserve and test the encoder CC numbers and relative value scheme.
+- Drive it from a laptop MIDI tool first; the ESP32 is not needed for this track.
+
+## Testing
+- Phase 0: serial log of raw HID reports and a reconnect test (power-cycle both sides,
+  keyboard sleep and wake).
+- Phase 1/2: verify messages with a USB MIDI interface and a monitor app if the
+  Tracker is not at hand.

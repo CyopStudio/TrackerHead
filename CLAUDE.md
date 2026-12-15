@@ -1,0 +1,36 @@
+# CLAUDE.md
+
+## Project
+ESP32 companion box for a Polyend Tracker. See README.md for the overview,
+firmware-plan.md for design, hardware.md for wiring, open-questions.md for risks,
+pcb.md for the custom PCB (KiCad).
+
+## Hardware target
+- Original ESP32 (e.g. ESP32-WROOM-32 dev board). NOT S3 or C3: the original is
+  needed because the keyboard may use Classic Bluetooth (BT 3.0) or BLE (BT 5.0).
+- Keyboard: Redragon Pollux Pro (K628 Pro), 75%, modes: wired, 2.4 GHz, Bluetooth.
+  Use Bluetooth mode. 2.4 GHz dongle mode will not work.
+- MIDI out: UART2, 31250 baud 8N1, TX GPIO17, RX GPIO16. 3.3 V TRS Type B to the Tracker.
+
+## Rules
+- Start with Phase 2 in README.md unless told otherwise. Do not build later phases early.
+- Framework: prefer ESP-IDF (esp_hid_host example supports Classic and BLE HID host).
+  If the user prefers Arduino, use NimBLE-Arduino for BLE only and say Classic is lost.
+- Keep modules separate: hid_input, key_map, midi_out, midi_in, encoders. One output
+  queue serialises all MIDI so messages never interleave.
+- No running status on output. Always send full 3-byte messages.
+- Typing goes on MIDI channel 16 so other controllers cannot type into patterns.
+- Send MIDI on key press only. Implement key auto-repeat in firmware (the keyboard
+  does not repeat; the host does). Defaults: 400 ms delay, 30 ms interval, configurable.
+- Anything marked UNVERIFIED in open-questions.md must be tested on hardware, not assumed.
+- Ask the user before changing the CC numbers or value scheme; the Tracker firmware
+  must match.
+- The receiving Tracker firmware is adapted in its own repo, early, to pin down the CC
+  mapping. Claude may help with it there when asked, but never edits it from this repo.
+- The CC mapping in firmware-plan.md is the single source of truth for both sides.
+  Do not mark it final until the adapted Tracker firmware has been tested with it.
+- PCB work uses KiCad (version per pcb.md). Keep the project under pcb/ in this repo.
+  Schematic first, from circuits proven on the prototype; layout only after that.
+  KiCad files are text (S-expressions): prefer edits through KiCad itself, and never
+  hand-edit footprints or the board file without telling the user. Run ERC and DRC
+  and report the results after any change.
