@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 ## Project
-ESP32 companion box for a Polyend Tracker. See README.md for the overview,
+ESP32 companion box for a Polyend Tracker. See README.md for the overview, build-phases.md for the phases,
 firmware-plan.md for design, hardware.md for wiring, open-questions.md for risks,
 pcb.md for the custom PCB (KiCad).
 
@@ -13,7 +13,7 @@ pcb.md for the custom PCB (KiCad).
 - MIDI out: UART2, 31250 baud 8N1, TX GPIO17, RX GPIO16. 3.3 V TRS Type B to the Tracker.
 
 ## Rules
-- Start with Phase 2 in README.md unless told otherwise. Do not build later phases early.
+- Start with Phase 2 in build-phases.md unless told otherwise. Do not build later phases early.
 - Framework: prefer ESP-IDF (esp_hid_host example supports Classic and BLE HID host).
   If the user prefers Arduino, use NimBLE-Arduino for BLE only and say Classic is lost.
 - Keep modules separate: hid_input, key_map, midi_out, midi_in, encoders. One output

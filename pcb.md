@@ -10,7 +10,7 @@ direct plug-in enclosure. Status: planning only. Nothing drawn yet.
 - Commit the KiCad files; ignore backups (*-backups/, *.kicad_prl, fp-info-cache).
 
 ## Workflow
-1. Prove each circuit on the prototype first (Phases 0 to 5 in README.md).
+1. Prove each circuit on the prototype first (Phases 0 to 5 in build-phases.md).
 2. Schematic, one hierarchical sheet per section of hardware.md:
    power, ESP32, MIDI out, MIDI in, MIDI thru, encoders (I2C), USB isolation, audio.
 3. Run ERC until clean. Review the schematic with the user before layout.
