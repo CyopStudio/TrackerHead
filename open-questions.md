@@ -33,4 +33,5 @@
    Pollux Pro (2026-12-27, seen in the serial log), Shift, F1 and Ctrl+C included. Its MIDI reaches
    the Tracker ("CC in" test, same day). The receiver is tracker-cycles PR 4
    (docs/tidal_typing.md there). Typing on a Tracker works (Paul,
-   2026-12-27). UNVERIFIED: reconnecting after sleep or power-off.
+   2026-12-27). It reconnects straight away after switching the
+   ESP32 off and on (Paul, same day). UNVERIFIED: a keyboard that uses Classic Bluetooth.
