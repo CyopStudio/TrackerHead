@@ -35,6 +35,12 @@
    (docs/tidal_typing.md there). Typing on a Tracker works (Paul,
    2026-12-27). It reconnects straight away after switching the
    ESP32 off and on (Paul, same day). UNVERIFIED: a keyboard that uses Classic Bluetooth.
-16. UNVERIFIED: audio in on two 1/4" jacks to the Tracker's Line In. Check left and right,
-   the level it takes before clipping, hum with In and Out connected to the same mixer,
-   and crosstalk between the In and Out wiring.
+16. UNVERIFIED: is the Tracker's Line In stereo? Sources disagree. Polyend's product page
+   (polyend.com/tracker) says "Mono Line In". Its manual has a "Line In Channel" setting
+   (stereo, mono left, mono right), the Sound On Sound review says stereo, and the
+   Tracker Cycles code handles separate left and right inputs. Test before wiring two
+   In jacks: play a different sound on tip and ring of a 3.5 mm plug and listen to each
+   side of the output. If it is mono, use one In jack, or sum L and R with resistors.
+17. UNVERIFIED: audio in on 1/4" jacks. Check left and right, the level Line In takes
+   before clipping, hum with In and Out connected to the same mixer, and crosstalk
+   between the In and Out wiring.

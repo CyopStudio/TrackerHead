@@ -1,6 +1,6 @@
 # TrackerHead
 
-![Concept render of the TrackerHead, a light grey box with eight knobs, plugged into the back of a Tracker](images/concept-banner.jpg)
+![Concept render of the TrackerHead, a black box with eight knobs, as wide as the Tracker it is plugged into](images/concept-banner.jpg)
 
 *Concept render. The full box hasn't been built yet.*
 
@@ -22,9 +22,9 @@ Redragon Pollux Pro.
 - MIDI thru on DIN and 3.5 mm sockets
 - stereo audio in and stereo audio out, each on two 1/4" sockets
 - USB-C power, with a separate isolated USB connection for a computer
-- a custom circuit board and a case that plugs straight into the Tracker
+- a custom circuit board, in a black case as wide as the Tracker that plugs straight into it
 
-![Concept render of the back of the box, with audio out, MIDI in, MIDI thru, USB data and 5 V sockets](images/concept-rear-ports.jpg)
+![Concept render of the back of the box, with audio out, audio in, MIDI in, MIDI thru, USB data and 5 V sockets](images/concept-rear-ports.jpg)
 
 ![Concept render of the box above the Tracker, showing the plugs that go into its rear sockets](images/concept-plugs-in.jpg)
 

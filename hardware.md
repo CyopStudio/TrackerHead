@@ -55,6 +55,7 @@ Four full-size (1/4") mono jacks: Out L and R, In L and R. No active parts in ei
   sleeve -> both Out sleeves.
 - In: 3.5 mm stereo plug in the Tracker's Line In. In L tip -> plug tip, In R tip ->
   plug ring, both In sleeves -> plug sleeve. Line level only, no gain or pad.
+- UNVERIFIED: is Line In stereo? Test it before wiring two In jacks (open-questions.md 16).
 - One mono source: use In L and set "Line In Channel" to mono left in the Tracker's
   Config (stock firmware). The jacks are not linked to each other.
 - The Tracker's Mic socket is not broken out.
@@ -67,6 +68,10 @@ Four full-size (1/4") mono jacks: Out L and R, In L and R. No active parts in ei
   with a bypass switch on the outputs.
 
 ## Enclosure
+- Black, the full width of the Tracker.
+- Small cutout, reached from the side, for the Tracker's power button. The Tracker's
+  USB-C socket is right next to that button, so the plug and the cutout must share the space.
+- No microSD notch: the card stays covered and files go over the USB data connection.
 - Direct plug-in design: plugs on small daughterboards or short flex leads.
 - Print a dummy to check port spacing and depth. Support the box so plugs carry no weight.
 - ESP32 antenna at an edge, clear of metal.
