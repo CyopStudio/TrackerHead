@@ -33,8 +33,8 @@ the Tracker firmware has been tested receiving it. Record changes here with a da
 ## Keyboard input
 - Parse HID input reports; detect presses by diffing against the previous report.
 - Standard boot report: byte 0 modifiers, byte 1 reserved, bytes 2-7 keycodes.
-- UNVERIFIED: the Pollux Pro may use a different report (NKRO bitmap, report IDs) in
-  Bluetooth mode. Log raw reports first and inspect the descriptor.
+- The Pollux Pro (BLE) uses report IDs: 1 = modifiers + 5 keys, 2 = NKRO bitmap. The
+  firmware reads the layout from the descriptor, so other keyboards should work too.
 - HID usage to ASCII tables: unshifted and shifted, US layout first.
 - Handle pairing, bonding to NVS, auto-reconnect after power cycle or keyboard sleep.
 

@@ -2,7 +2,8 @@
 
 A Bluetooth keyboard types into the Tracker over MIDI. For the original ESP32
 (ESP32-WROOM-32 dev board); Classic Bluetooth and BLE keyboards both work in principle.
-Not yet run on hardware: see ../open-questions.md.
+Pairs with and types from the Redragon Pollux Pro; for what is still untested see
+../open-questions.md.
 
 ## Using it
 - Wiring: ../hardware.md, "Phase 1-2 prototype". MIDI out is GPIO17.
