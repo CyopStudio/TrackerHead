@@ -5,17 +5,19 @@ Keyboard (BT HID) -> parse report -> key events -> key_map -> MIDI message ->
 output queue -> UART2 TX -> Tracker.
 Encoders (I2C) and TRS MIDI in (UART2 RX) feed the same output queue.
 
-## CC mapping (DRAFT, pin down with the adapted Tracker firmware)
+## CC mapping (typing FINAL, encoders not defined yet)
 This section is the single source of truth for the CC numbers and values used by both
-the ESP32 and the adapted Tracker firmware. Status: DRAFT. It becomes FINAL only after
-the Tracker firmware has been tested receiving it. Record changes here with a date.
+the ESP32 and the adapted Tracker firmware. Status: the typing
+protocol is FINAL: tested on 2026-12-27 with Tracker Cycles (tracker-cycles PR 4) on a
+Tracker. A new CC, such as the encoders', stays DRAFT until the Tracker firmware has been
+tested receiving it. Record changes here with a date.
 
-## Typing protocol (DRAFT, part of the CC mapping)
+## Typing protocol (FINAL, part of the CC mapping)
 - Channel 16.
 - CC 20: character. Value = ASCII code, 0-127. Shift and Caps resolved on the ESP32,
   so the value is the final character (e.g. Shift+2 -> '@' = 64).
   Controls: Backspace 8, Tab 9, Enter 13, Esc 27, Delete 127.
-- CC 21: navigation and function keys (not text). Proposed values:
+- CC 21: navigation and function keys (not text). Values:
   1 Up, 2 Down, 3 Left, 4 Right, 5 Home, 6 End, 7 PageUp, 8 PageDown,
   16-27 F1-F12.
 - CC 22: modifier state bitmask (optional, for shortcuts). 1 Ctrl, 2 Alt, 4 Meta.
@@ -23,10 +25,10 @@ the Tracker firmware has been tested receiving it. Record changes here with a da
   Ctrl+H, Ctrl+I, Ctrl+M collide with Backspace, Tab, Enter (same as terminals).
 - Keys outside ASCII are ignored.
 - Receiver must act on every CC message, not only value changes (repeated letters).
-- As implemented (2026-12-27, still DRAFT): Ctrl / Alt / Meta go out as CC 22 before the
+- As implemented (2026-12-27): Ctrl / Alt / Meta go out as CC 22 before the
   key, and the key keeps its plain character (Ctrl+C = CC 22 value 1, then CC 20 value
   99), so nothing collides with Backspace, Tab or Enter. Shift is not in CC 22, so
-  Shift+arrow looks the same as the arrow alone. Insert and the media keys send nothing.
+  Shift+arrow looks the same as the arrow alone; Tracker Cycles uses Ctrl+arrow for the Tracker's Shift+arrow. Insert and the media keys send nothing.
 - Auto-repeat covers text, Backspace, Delete, Tab and the navigation keys. Enter, Esc,
   F keys and anything with Ctrl / Alt / Meta held do not repeat.
 

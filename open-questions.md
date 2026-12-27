@@ -28,9 +28,9 @@
    Cycles, SampleInstrumentParamsCC in instrumentEditor.h). "CC in" is off by default.
    The receiver has to take channel 16 before that code sees it, or the numbers change.
 14. Shift+arrow can't be told from the arrow alone (firmware-plan.md). Tracker Cycles
-   uses Shift+arrows, so the receiver may need Shift added to CC 22.
+   uses Ctrl+arrow in its place. Add Shift to CC 22 only if that proves awkward.
 15. The firmware in firmware/ runs on an ESP32 (AZ-Delivery 38-pin) and types from the
    Pollux Pro (2026-12-27, seen in the serial log), Shift, F1 and Ctrl+C included. Its MIDI reaches
    the Tracker ("CC in" test, same day). The receiver is tracker-cycles PR 4
-   (docs/tidal_typing.md there). UNVERIFIED: that receiver on a Tracker, reconnecting
-   after sleep or power-off, the arrows on the real keyboard.
+   (docs/tidal_typing.md there). Typing on a Tracker works (Paul,
+   2026-12-27). UNVERIFIED: reconnecting after sleep or power-off.
