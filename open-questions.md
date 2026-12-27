@@ -30,5 +30,7 @@
 14. Shift+arrow can't be told from the arrow alone (firmware-plan.md). Tracker Cycles
    uses Shift+arrows, so the receiver may need Shift added to CC 22.
 15. The firmware in firmware/ runs on an ESP32 (AZ-Delivery 38-pin) and types from the
-   Pollux Pro (2026-12-27, seen in the serial log). UNVERIFIED: MIDI into the Tracker,
-   reconnecting after sleep or power-off, shortcuts and arrows on the real keyboard.
+   Pollux Pro (2026-12-27, seen in the serial log), Shift, F1 and Ctrl+C included. Its MIDI reaches
+   the Tracker ("CC in" test, same day). The receiver is tracker-cycles PR 4
+   (docs/tidal_typing.md there). UNVERIFIED: that receiver on a Tracker, reconnecting
+   after sleep or power-off, the arrows on the real keyboard.
