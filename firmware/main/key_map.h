@@ -1,5 +1,5 @@
 // Keyboard usage + modifiers -> MIDI control change (US layout). The numbers
-// are the DRAFT mapping in firmware-plan.md: change them there first.
+// are the mapping in firmware-plan.md: change them there first.
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
