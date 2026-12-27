@@ -1,7 +1,7 @@
 # Hardware
 
 Grounds: box GND connects to the Tracker through the USB plug and MIDI sleeves.
-Audio ground is separate and only connects through the Tracker's 3.5 mm output.
+Audio ground is separate and only connects through the Tracker's 3.5 mm Out and Line In.
 Never join audio ground to box GND inside the box.
 
 ## Phase 1-2 prototype (ESP32 only)
@@ -50,14 +50,28 @@ Sleeve not connected. H11L1 pin 6 = 3.3 V, pin 5 = GND, pin 4 -> GPIO16 with 470
 - Side 2 D+/D- -> Tracker plug. Side 2 powered from box 5 V.
 
 ## Audio (passive, shielded)
-- Mini plug: tip -> L 1/4" tip, ring -> R 1/4" tip, sleeve -> both 1/4" sleeves.
+Four full-size (1/4") mono jacks: Out L and R, In L and R. No active parts in either path.
+- Out: 3.5 mm stereo plug in the Tracker's Out. Tip -> Out L tip, ring -> Out R tip,
+  sleeve -> both Out sleeves.
+- In: 3.5 mm stereo plug in the Tracker's Line In. In L tip -> plug tip, In R tip ->
+  plug ring, both In sleeves -> plug sleeve. Line level only, no gain or pad.
+- UNVERIFIED: is Line In stereo? Test it before wiring two In jacks (open-questions.md 16).
+- One mono source: use In L and set "Line In Channel" to mono left in the Tracker's
+  Config (stock firmware). The jacks are not linked to each other.
+- The Tracker's Mic socket is not broken out.
+- Keep the In sleeves and the Out sleeves apart inside the box; they meet in the Tracker.
+  Use jacks with insulated bushings so a metal panel doesn't join them.
 - Use shielded cable. Separate foil or copper-tape sub-enclosure with Kapton lining.
-- Foil connects to audio ground at ONE point, at the plug end. Keep foil off all other
+- Foil connects to audio ground at ONE point, at the Out plug. Keep foil off all other
   grounds. Keep it away from the ESP32 antenna, regulator and USB wiring.
 - If hum remains: try a power bank, an isolated DC-DC stage, or isolation transformers
   with a bypass switch on the outputs.
 
 ## Enclosure
+- Black, the full width of the Tracker.
+- Small cutout, reached from the side, for the Tracker's power button. The Tracker's
+  USB-C socket is right next to that button, so the plug and the cutout must share the space.
+- No microSD notch: the card stays covered and files go over the USB data connection.
 - Direct plug-in design: plugs on small daughterboards or short flex leads.
 - Print a dummy to check port spacing and depth. Support the box so plugs carry no weight.
 - ESP32 antenna at an edge, clear of metal.

@@ -22,7 +22,8 @@ direct plug-in enclosure. Status: planning only. Nothing drawn yet.
 
 ## Design rules carried over from hardware.md
 - Audio ground stays separate from box GND. Passive audio path and its shield connect
-  to audio ground at one point only, at the plug end.
+  to audio ground at one point only, at the Out plug.
+- Four 1/4" jacks: audio Out L/R and In L/R. Keep the In and Out sleeves on separate nets.
 - ESP32 antenna at a board edge, with the module's keep-out (no copper, no ground
   pour, no parts) under and around it. Keep it away from audio and USB.
 - MIDI opto inputs (H11L1) keep isolation: no copper links between the MIDI input
