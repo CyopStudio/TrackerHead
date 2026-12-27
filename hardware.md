@@ -9,6 +9,7 @@ TRS jack to Tracker MIDI in, Type B (Polyend):
 - GPIO17 -> 10 ohm -> ring
 - 3.3 V -> 33 ohm -> tip
 - GND -> sleeve
+For a 5-pin DIN plug instead: ring = pin 5, tip = pin 4, sleeve = pin 2.
 Power the ESP32 over its own USB.
 
 ## MIDI thru, hardware only (no ESP32)

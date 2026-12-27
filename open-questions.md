@@ -1,7 +1,8 @@
 # Open questions and risks (verify on hardware)
 
-1. UNVERIFIED: Pollux Pro Bluetooth mode, Classic or BLE, and its HID report format
-   (6KRO boot report vs NKRO). Log raw reports and the descriptor first.
+1. ANSWERED (2026-12-27, real keyboard): the Pollux Pro pairs over BLE as "BT5.0
+   Keyboard". Keys come in report 1 (modifiers + 5 keys), with a key bitmap in report 2.
+   It can send "01" (rollover) reports with no key held; the firmware ignores them.
 2. UNVERIFIED: exact Tracker MIDI input electrical needs; confirm 10 ohm / 33 ohm
    values at 3.3 V. Type B is based on Polyend forum posts; test with the real unit.
    Also confirm whether it is Type B on both the Tracker and any Tracker Mini variant.
@@ -22,3 +23,15 @@
 11. PCB: connector parts (USB-C, 3.5 mm TRS, DIN, 1/4" jacks) chosen so they line up
    with the Tracker's ports for the direct plug-in enclosure. Measure the real unit.
 12. PCB: fab house and assembly (hand solder vs. PCBA) decide footprints and part sizes.
+13. CC 20-22 are already used by the Tracker firmware: with "CC in" switched on, they set
+   the volume envelope type, attack and decay of the last used instrument (CE and Tracker
+   Cycles, SampleInstrumentParamsCC in instrumentEditor.h). "CC in" is off by default.
+   The receiver has to take channel 16 before that code sees it, or the numbers change.
+14. Shift+arrow can't be told from the arrow alone (firmware-plan.md). Tracker Cycles
+   uses Ctrl+arrow in its place. Add Shift to CC 22 only if that proves awkward.
+15. The firmware in firmware/ runs on an ESP32 (AZ-Delivery 38-pin) and types from the
+   Pollux Pro (2026-12-27, seen in the serial log), Shift, F1 and Ctrl+C included. Its MIDI reaches
+   the Tracker ("CC in" test, same day). The receiver is tracker-cycles PR 4
+   (docs/tidal_typing.md there). Typing on a Tracker works (Paul,
+   2026-12-27). It reconnects straight away after switching the
+   ESP32 off and on (Paul, same day). UNVERIFIED: a keyboard that uses Classic Bluetooth.
