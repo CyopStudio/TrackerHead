@@ -23,6 +23,12 @@ the Tracker firmware has been tested receiving it. Record changes here with a da
   Ctrl+H, Ctrl+I, Ctrl+M collide with Backspace, Tab, Enter (same as terminals).
 - Keys outside ASCII are ignored.
 - Receiver must act on every CC message, not only value changes (repeated letters).
+- As implemented (2026-12-27, still DRAFT): Ctrl / Alt / Meta go out as CC 22 before the
+  key, and the key keeps its plain character (Ctrl+C = CC 22 value 1, then CC 20 value
+  99), so nothing collides with Backspace, Tab or Enter. Shift is not in CC 22, so
+  Shift+arrow looks the same as the arrow alone. Insert and the media keys send nothing.
+- Auto-repeat covers text, Backspace, Delete, Tab and the navigation keys. Enter, Esc,
+  F keys and anything with Ctrl / Alt / Meta held do not repeat.
 
 ## Keyboard input
 - Parse HID input reports; detect presses by diffing against the previous report.

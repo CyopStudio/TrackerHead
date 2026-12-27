@@ -1,0 +1,27 @@
+menu "TrackerHead"
+    config TH_REPEAT_DELAY_MS
+        int "Key repeat delay (ms)"
+        range 100 2000
+        default 400
+    config TH_REPEAT_INTERVAL_MS
+        int "Key repeat interval (ms)"
+        range 5 1000
+        default 30
+    config TH_MIDI_TX_GPIO
+        int "MIDI out GPIO"
+        default 17
+    config TH_LED_GPIO
+        int "Status LED GPIO"
+        default 2
+        help
+            The blue LED on most ESP32-WROOM-32 dev boards is on GPIO2.
+    config TH_BUTTON_GPIO
+        int "Button GPIO (BOOT button)"
+        default 0
+    config TH_LOG_REPORTS
+        bool "Log every raw keyboard report"
+        default y
+        help
+            Prints each report in hex on the USB serial port. Useful until the
+            keyboard's report format has been confirmed.
+endmenu

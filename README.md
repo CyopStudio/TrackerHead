@@ -11,6 +11,7 @@ The long-term goal is a custom PCB for the box, designed in KiCad (see pcb.md).
 - CLAUDE.md          Context and working rules for Claude Code. Read first.
 - README.md          This overview and the build phases.
 - firmware-plan.md   ESP32 firmware architecture, key mapping, MIDI protocol.
+- firmware/          The ESP32 firmware (ESP-IDF). Build, flash and test: firmware/README.md.
 - hardware.md        Wiring tables for every section of the box.
 - open-questions.md  Unverified assumptions to confirm before relying on them.
 - pcb.md             Custom PCB plan (KiCad): scope, workflow, parts, layout rules.

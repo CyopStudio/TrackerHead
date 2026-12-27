@@ -22,3 +22,11 @@
 11. PCB: connector parts (USB-C, 3.5 mm TRS, DIN, 1/4" jacks) chosen so they line up
    with the Tracker's ports for the direct plug-in enclosure. Measure the real unit.
 12. PCB: fab house and assembly (hand solder vs. PCBA) decide footprints and part sizes.
+13. CC 20-22 are already used by the Tracker firmware: with "CC in" switched on, they set
+   the volume envelope type, attack and decay of the last used instrument (CE and Tracker
+   Cycles, SampleInstrumentParamsCC in instrumentEditor.h). "CC in" is off by default.
+   The receiver has to take channel 16 before that code sees it, or the numbers change.
+14. Shift+arrow can't be told from the arrow alone (firmware-plan.md). Tracker Cycles
+   uses Shift+arrows, so the receiver may need Shift added to CC 22.
+15. UNVERIFIED: the firmware in firmware/ has been compiled and its key logic tested on a
+   PC, but it has not run on an ESP32 or with the Pollux Pro yet.
