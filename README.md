@@ -20,7 +20,7 @@ Redragon Pollux Pro.
 - 8 encoders
 - MIDI in, merged with the keyboard
 - MIDI thru on DIN and 3.5 mm sockets
-- stereo audio out on two 1/4" sockets
+- stereo audio in and stereo audio out, each on two 1/4" sockets
 - USB-C power, with a separate isolated USB connection for a computer
 - a custom circuit board and a case that plugs straight into the Tracker
 

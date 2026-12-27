@@ -20,7 +20,7 @@
    the base and its licence before the CC mapping work starts.
 10. PCB: ESP32 as a module soldered to the board (e.g. ESP32-WROOM-32E) or a dev board
    on headers. A bare module needs a USB-serial chip, auto-reset and antenna keep-out.
-11. PCB: connector parts (USB-C, 3.5 mm TRS, DIN, 1/4" jacks) chosen so they line up
+11. PCB: connector parts (USB-C, 3.5 mm TRS, DIN, four 1/4" jacks) chosen so they line up
    with the Tracker's ports for the direct plug-in enclosure. Measure the real unit.
 12. PCB: fab house and assembly (hand solder vs. PCBA) decide footprints and part sizes.
 13. CC 20-22 are already used by the Tracker firmware: with "CC in" switched on, they set
@@ -35,3 +35,6 @@
    (docs/tidal_typing.md there). Typing on a Tracker works (Paul,
    2026-12-27). It reconnects straight away after switching the
    ESP32 off and on (Paul, same day). UNVERIFIED: a keyboard that uses Classic Bluetooth.
+16. UNVERIFIED: audio in on two 1/4" jacks to the Tracker's Line In. Check left and right,
+   the level it takes before clipping, hum with In and Out connected to the same mixer,
+   and crosstalk between the In and Out wiring.
