@@ -1,5 +1,9 @@
 # TrackerHead
 
+![Concept render of the TrackerHead, a light grey box with eight knobs, plugged into the back of a Tracker](images/concept-banner.jpg)
+
+*Concept render. The full box hasn't been built yet.*
+
 TrackerHead is an add-on box for the Polyend Tracker, built around an ESP32. It lets you
 type on the Tracker with a Bluetooth keyboard, and will add knobs and more connections.
 
@@ -19,6 +23,13 @@ Redragon Pollux Pro.
 - stereo audio out on two 1/4" sockets
 - USB-C power, with a separate isolated USB connection for a computer
 - a custom circuit board and a case that plugs straight into the Tracker
+
+![Concept render of the back of the box, with audio out, MIDI in, MIDI thru, USB data and 5 V sockets](images/concept-rear-ports.jpg)
+
+![Concept render of the box above the Tracker, showing the plugs that go into its rear sockets](images/concept-plugs-in.jpg)
+
+*Concept renders. The size and socket positions are guesses until they are measured on a
+real Tracker.*
 
 ## Build the keyboard receiver
 
