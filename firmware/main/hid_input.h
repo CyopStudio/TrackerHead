@@ -14,5 +14,8 @@ typedef void (*hid_input_cb_t)(const hid_keys_t *keys);
 
 void hid_input_start(hid_input_cb_t cb);
 hid_input_status_t hid_input_status(void);
+// The keyboard's Num Lock light (off until told). The keyboard leaves it to the
+// host: without an answer it goes out again.
+void hid_input_num_light(bool on);
 // Forgets the paired keyboard and restarts.
 void hid_input_forget(void);

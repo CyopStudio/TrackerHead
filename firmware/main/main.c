@@ -52,6 +52,7 @@ static void typing_task(void *arg)
 {
     static typing_t typing;
     typing_init(&typing, send_key, CONFIG_TH_REPEAT_DELAY_MS, CONFIG_TH_REPEAT_INTERVAL_MS);
+    typing.num_changed = hid_input_num_light;
     for (;;) {
         const uint32_t wait = typing_poll(&typing, now_ms());
         key_event_t event;

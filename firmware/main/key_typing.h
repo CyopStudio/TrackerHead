@@ -12,6 +12,8 @@ typedef struct {
     uint32_t interval_ms;
     hid_keys_t keys;
     bool caps_lock;
+    bool num_lock;
+    void (*num_changed)(bool on); // sets the keyboard's light; may be NULL
     uint8_t sent_modifiers;
     uint8_t repeat_usage; // 0 = nothing repeats
     uint32_t repeat_at;
