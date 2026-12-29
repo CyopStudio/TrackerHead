@@ -21,8 +21,9 @@ typedef struct {
 } key_cc_t;
 
 // False if the key sends nothing. Ctrl / Alt / Meta don't change the
-// character: they go out on their own, as CC_MODIFIERS.
+// character: they go out on their own, as CC_MODIFIERS. Shift does both.
 bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, key_cc_t *out);
 
-// CC_MODIFIERS value: 1 Ctrl, 2 Alt, 4 Meta.
+// CC_MODIFIERS value: 1 Ctrl, 2 Alt, 4 Meta, 8 Shift.
+#define KEY_MOD_SHIFT 8
 uint8_t key_map_modifiers(uint8_t mods);
