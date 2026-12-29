@@ -19,18 +19,21 @@ tested receiving it. Record changes here with a date.
   Controls: Backspace 8, Tab 9, Enter 13, Esc 27, Delete 127.
 - CC 21: navigation and function keys (not text). Values:
   1 Up, 2 Down, 3 Left, 4 Right, 5 Home, 6 End, 7 PageUp, 8 PageDown,
-  16-27 F1-F12.
-- CC 22: modifier state bitmask (optional, for shortcuts). 1 Ctrl, 2 Alt, 4 Meta.
+  9 Insert (added 2026-12-29), 16-27 F1-F12.
+- CC 22: modifier state bitmask (optional, for shortcuts). 1 Ctrl, 2 Alt, 4 Meta,
+  8 Shift (added 2026-12-29; the characters still arrive with Shift resolved).
   Send when it changes. Ctrl+letter is also expressible as ASCII 1-26; note that
   Ctrl+H, Ctrl+I, Ctrl+M collide with Backspace, Tab, Enter (same as terminals).
 - Keys outside ASCII are ignored.
 - Receiver must act on every CC message, not only value changes (repeated letters).
 - As implemented (2026-12-27): Ctrl / Alt / Meta go out as CC 22 before the
   key, and the key keeps its plain character (Ctrl+C = CC 22 value 1, then CC 20 value
-  99), so nothing collides with Backspace, Tab or Enter. Shift is not in CC 22, so
-  Shift+arrow looks the same as the arrow alone; Tracker Cycles uses Ctrl+arrow for the Tracker's Shift+arrow. Insert and the media keys send nothing.
+  99), so nothing collides with Backspace, Tab or Enter. The media keys send nothing.
+- 2026-12-29 (agreed with the user): Insert and Shift added, so Shift+arrow can select.
+  Older Tracker firmware ignores both. DRAFT until tried on a Tracker; the rest stays FINAL.
 - Auto-repeat covers text, Backspace, Delete, Tab and the navigation keys. Enter, Esc,
-  F keys and anything with Ctrl / Alt / Meta held do not repeat.
+  F keys and anything with Ctrl / Alt / Meta held do not repeat. Shift doesn't stop a
+  held key from repeating.
 
 ## Keyboard input
 - Parse HID input reports; detect presses by diffing against the previous report.

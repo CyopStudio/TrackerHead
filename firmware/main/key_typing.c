@@ -11,10 +11,10 @@ static uint8_t modifiers(const typing_t *t)
 }
 
 // Text and movement keys repeat. Enter, Esc, F keys and shortcuts don't: held
-// a little too long, they would run an action many times.
+// a little too long, they would run an action many times. Shift is no shortcut.
 static bool repeats(key_cc_t msg, uint8_t mods)
 {
-    if (key_map_modifiers(mods)) {
+    if (key_map_modifiers(mods) & ~KEY_MOD_SHIFT) {
         return false;
     }
     return msg.cc == CC_NAV ? msg.value < 16 : msg.value != '\r' && msg.value != 0x1B;
@@ -37,8 +37,10 @@ void typing_keys(typing_t *t, const hid_keys_t *keys, uint32_t now_ms)
     // Modifiers first, so a shortcut's Ctrl arrives before its key.
     const uint8_t mod_value = key_map_modifiers(mods);
     if (mod_value != t->sent_modifiers) {
+        if ((mod_value ^ t->sent_modifiers) & ~KEY_MOD_SHIFT) {
+            t->repeat_usage = 0; // Shift alone doesn't stop a held key
+        }
         t->sent_modifiers = mod_value;
-        t->repeat_usage = 0;
         t->send((key_cc_t) { CC_MODIFIERS, mod_value });
     }
 

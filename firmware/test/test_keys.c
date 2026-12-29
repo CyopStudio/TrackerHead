@@ -199,10 +199,10 @@ static void test_map(void)
         EXPECT(value_of(nav[i], 0, false, CC_NAV) == i + 1);
     }
     EXPECT(value_of(0x3A, 0, false, CC_NAV) == 16 && value_of(0x45, 0, false, CC_NAV) == 27);
-    key_cc_t m;
-    EXPECT(!key_map(0x49, 0, false, &m)); // Insert: not in the plan
+    EXPECT(value_of(0x49, 0, false, CC_NAV) == 9); // Insert
+    EXPECT(key_map_modifiers(0x02) == 8 && key_map_modifiers(0x21) == 9); // Shift, Ctrl+Shift
     EXPECT(key_map_modifiers(0x01) == 1 && key_map_modifiers(0x40) == 2);
-    EXPECT(key_map_modifiers(0x88) == 4 && key_map_modifiers(0x22) == 0);
+    EXPECT(key_map_modifiers(0x88) == 4 && key_map_modifiers(0x22) == 8);
 }
 
 static void test_typing(void)
@@ -245,6 +245,18 @@ static void test_typing(void)
     k = keys("\x04");
     typing_keys(&t, &k, 0);
     EXPECT(s_count == 1 && sent(0, CC_CHAR, 'A'));
+
+    typing_release_all(&t); // Shift + Right repeats, and letting go of Shift doesn't stop it
+    s_count = 0;
+    k = keys("\xE1\x4F");
+    typing_keys(&t, &k, 0);
+    EXPECT(s_count == 2 && sent(0, CC_MODIFIERS, 8) && sent(1, CC_NAV, 4));
+    EXPECT(typing_poll(&t, 400) == 30 && sent(2, CC_NAV, 4));
+    k = keys("\x4F");
+    typing_keys(&t, &k, 410);
+    EXPECT(sent(3, CC_MODIFIERS, 0) && typing_poll(&t, 430) == 30 && sent(4, CC_NAV, 4));
+    typing_release_all(&t);
+    s_count = 1;
 
     k = keys("\x28"); // Enter doesn't repeat
     typing_keys(&t, &k, 0);

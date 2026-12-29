@@ -36,6 +36,7 @@ bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, key_cc_t *out)
     case 0x4D: out->value = 6; return true; // End
     case 0x4B: out->value = 7; return true; // Page Up
     case 0x4E: out->value = 8; return true; // Page Down
+    case 0x49: out->value = 9; return true; // Insert
     default: return false;
     }
 }
@@ -43,5 +44,5 @@ bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, key_cc_t *out)
 uint8_t key_map_modifiers(uint8_t mods)
 {
     return (uint8_t)((mods & MOD_CTRL ? 1 : 0) | (mods & MOD_ALT ? 2 : 0) |
-                     (mods & MOD_META ? 4 : 0));
+                     (mods & MOD_META ? 4 : 0) | (mods & MOD_SHIFT ? KEY_MOD_SHIFT : 0));
 }
