@@ -175,7 +175,7 @@ static void test_bad_descriptors(void)
 static uint8_t value_of(uint8_t usage, uint8_t mods, bool caps, uint8_t cc)
 {
     key_cc_t m;
-    return key_map(usage, mods, caps, &m) && m.cc == cc ? m.value : 0;
+    return key_map(usage, mods, caps, false, &m) && m.cc == cc ? m.value : 0;
 }
 
 static void test_map(void)
@@ -203,6 +203,49 @@ static void test_map(void)
     EXPECT(key_map_modifiers(0x02) == 8 && key_map_modifiers(0x21) == 9); // Shift, Ctrl+Shift
     EXPECT(key_map_modifiers(0x01) == 1 && key_map_modifiers(0x40) == 2);
     EXPECT(key_map_modifiers(0x88) == 4 && key_map_modifiers(0x22) == 8);
+}
+
+static bool s_light;
+static void light(bool on)
+{
+    s_light = on;
+}
+
+static void test_numpad(void)
+{
+    typing_t t;
+    typing_init(&t, record, 400, 30);
+    t.num_changed = light;
+    const char *pad = "\x54\x55\x56\x57\x59\x5A\x5B\x5C\x5D\x5E\x5F\x60\x61\x62\x63";
+    const uint8_t tracks[] = { 43, 44, 45, 46, 33, 34, 35, 36, 37, 38, 39, 40, 41, 32, 42 };
+    const char *numbers = "/*-+1234567890.";
+    for (int num = 0; num < 2; num++) {
+        for (int i = 0; pad[i]; i++) {
+            const char one[] = { pad[i], 0 }, ctrl[] = { (char)0xE0, pad[i], 0 };
+            hid_keys_t k = keys(one);
+            s_count = 0;
+            typing_keys(&t, &k, 0);
+            EXPECT(s_count == 1 && sent(0, num ? CC_CHAR : CC_NAV, num ? (uint8_t)numbers[i] : tracks[i]));
+            const bool jog = tracks[i] == 45 || tracks[i] == 46;
+            EXPECT((typing_poll(&t, 1) != TYPING_IDLE) == (num || jog));
+            typing_release_all(&t);
+            k = keys(ctrl); // with Ctrl always the track pad
+            s_count = 0;
+            typing_keys(&t, &k, 0);
+            EXPECT(sent(1, CC_NAV, tracks[i]));
+            typing_release_all(&t);
+        }
+        hid_keys_t k = keys("\x58"); // its Enter
+        s_count = 0;
+        typing_keys(&t, &k, 0);
+        EXPECT(s_count == 1 && sent(0, CC_CHAR, 13));
+        typing_release_all(&t);
+        k = keys("\x53"); // Num: sends nothing, sets the light
+        s_count = 0;
+        typing_keys(&t, &k, 0);
+        typing_release_all(&t);
+        EXPECT(s_count == 0 && s_light == !num);
+    }
 }
 
 static void test_typing(void)
@@ -272,6 +315,7 @@ int main(void)
     test_bad_descriptors();
     test_map();
     test_typing();
+    test_numpad();
     printf(s_failed ? "%d checks FAILED\n" : "all tests passed\n", s_failed);
     return s_failed != 0;
 }

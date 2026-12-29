@@ -1,6 +1,7 @@
 #include "hid_input.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "esp_bt_defs.h"
@@ -31,7 +32,7 @@ static EventGroupHandle_t s_events;
 static volatile hid_input_status_t s_status = HID_INPUT_PAIRING;
 
 // Touched on the HID event task only.
-static esp_hidh_dev_t *s_dev;
+static esp_hidh_dev_t *volatile s_dev; // (send_lights() only reads it)
 static hid_layout_t s_layout;
 static hid_state_t s_state;
 
@@ -78,6 +79,41 @@ void hid_input_forget(void)
     ESP_LOGW(TAG, "forgetting the keyboard, restarting");
     ESP_ERROR_CHECK(nvs_flash_erase());
     esp_restart();
+}
+
+// ---------------------------------------------------------------- the lights
+
+static volatile bool s_num;
+
+static void send_lights(void)
+{
+    esp_hidh_dev_t *dev = s_dev;
+    size_t count = 0;
+    esp_hid_report_item_t *reports = NULL;
+    if (dev == NULL || esp_hidh_dev_reports_get(dev, &count, &reports) != ESP_OK) {
+        return;
+    }
+    for (size_t i = 0; i < count; i++) {
+        if (reports[i].report_type != ESP_HID_REPORT_TYPE_OUTPUT ||
+            reports[i].usage != ESP_HID_USAGE_KEYBOARD || reports[i].value_len < 1 ||
+            reports[i].protocol_mode != ESP_HID_PROTOCOL_MODE_REPORT) {
+            continue;
+        }
+        uint8_t lights = s_num ? 1 : 0; // bit 0 = Num Lock
+        const esp_err_t err =
+            esp_hidh_dev_output_set(dev, reports[i].map_index, reports[i].report_id, &lights, 1);
+        ESP_LOGI(TAG, "Num light %s: %s", s_num ? "on" : "off", esp_err_to_name(err));
+        free(reports);
+        return;
+    }
+    ESP_LOGW(TAG, "the keyboard has no lights to set");
+    free(reports);
+}
+
+void hid_input_num_light(bool on)
+{
+    s_num = on;
+    send_lights();
 }
 
 // ---------------------------------------------------------------- HID events
@@ -196,6 +232,7 @@ static void connect_task(void *arg)
     for (;;) {
         // A paired Classic keyboard can also connect by itself.
         if (xEventGroupGetBits(s_events) & BIT_CONNECTED) {
+            send_lights(); // as it was before the keyboard went to sleep
             xEventGroupWaitBits(s_events, BIT_CLOSED, pdTRUE, pdTRUE, portMAX_DELAY);
             continue;
         }

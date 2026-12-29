@@ -20,9 +20,18 @@ typedef struct {
     uint8_t value;
 } key_cc_t;
 
+// The numpad with Num Lock off (tracks): CC_NAV values. With it on, or for
+// Enter, it types characters.
+#define NAV_PAD 32       // 0-9 = 32-41
+#define NAV_PAD_DOT 42
+#define NAV_PAD_SLASH 43
+#define NAV_PAD_STAR 44
+#define NAV_PAD_MINUS 45
+#define NAV_PAD_PLUS 46
+
 // False if the key sends nothing. Ctrl / Alt / Meta don't change the
 // character: they go out on their own, as CC_MODIFIERS. Shift does both.
-bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, key_cc_t *out);
+bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, bool num_lock, key_cc_t *out);
 
 // CC_MODIFIERS value: 1 Ctrl, 2 Alt, 4 Meta, 8 Shift.
 #define KEY_MOD_SHIFT 8

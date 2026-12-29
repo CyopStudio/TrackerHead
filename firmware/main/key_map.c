@@ -4,7 +4,24 @@
 static const char kPlain[] = "1234567890\r\x1b\b\t -=[]\\\\;'`,./";
 static const char kShifted[] = "!@#$%^&*()\r\x1b\b\t _+{}||:\"~<>?";
 
-bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, key_cc_t *out)
+// Usages 0x54-0x63: / * - + Enter 1-9 0 .
+static bool key_map_pad(uint8_t usage, uint8_t mods, bool num_lock, key_cc_t *out)
+{
+    static const char kNumbers[] = "/*-+\r1234567890.";
+    static const uint8_t kTracks[] = {
+        NAV_PAD_SLASH, NAV_PAD_STAR, NAV_PAD_MINUS, NAV_PAD_PLUS, 0,
+        NAV_PAD + 1, NAV_PAD + 2, NAV_PAD + 3, NAV_PAD + 4, NAV_PAD + 5,
+        NAV_PAD + 6, NAV_PAD + 7, NAV_PAD + 8, NAV_PAD + 9, NAV_PAD, NAV_PAD_DOT,
+    };
+    const uint8_t track = kTracks[usage - 0x54];
+    // With Ctrl or Alt it is the track pad either way.
+    const bool chars = !track || (num_lock && !(mods & (MOD_CTRL | MOD_ALT)));
+    out->cc = chars ? CC_CHAR : CC_NAV;
+    out->value = chars ? (uint8_t)kNumbers[usage - 0x54] : track;
+    return true;
+}
+
+bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, bool num_lock, key_cc_t *out)
 {
     const bool shift = mods & MOD_SHIFT;
     out->cc = CC_CHAR;
@@ -16,6 +33,9 @@ bool key_map(uint8_t usage, uint8_t mods, bool caps_lock, key_cc_t *out)
     if (usage >= 0x1E && usage <= 0x38) {
         out->value = (uint8_t)(shift ? kShifted : kPlain)[usage - 0x1E];
         return true;
+    }
+    if (usage >= 0x54 && usage <= 0x63) {
+        return key_map_pad(usage, mods, num_lock, out);
     }
     if (usage == 0x4C) { // Delete
         out->value = 127;

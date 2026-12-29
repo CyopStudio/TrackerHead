@@ -20,6 +20,11 @@ tested receiving it. Record changes here with a date.
 - CC 21: navigation and function keys (not text). Values:
   1 Up, 2 Down, 3 Left, 4 Right, 5 Home, 6 End, 7 PageUp, 8 PageDown,
   9 Insert (added 2026-12-29), 16-27 F1-F12.
+  Numpad with Num Lock off (FINAL, tried on the Tracker 2026-12-29): 32-41 = 0-9, 42 `.`, 43 `/`, 44 `*`,
+  45 `-`, 46 `+`. With Num Lock on these keys send CC 20 characters, except with Ctrl
+  or Alt held. Its Enter is always CC 20 = 13.
+  Num Lock itself sends nothing: the ESP32 keeps its state (off at start) and sets the
+  keyboard's light, which goes out again if the host doesn't answer.
 - CC 22: modifier state bitmask (optional, for shortcuts). 1 Ctrl, 2 Alt, 4 Meta,
   8 Shift (added 2026-12-29; the characters still arrive with Shift resolved).
   Send when it changes. Ctrl+letter is also expressible as ASCII 1-26; note that
@@ -30,8 +35,9 @@ tested receiving it. Record changes here with a date.
   key, and the key keeps its plain character (Ctrl+C = CC 22 value 1, then CC 20 value
   99), so nothing collides with Backspace, Tab or Enter. The media keys send nothing.
 - 2026-12-29 (agreed with the user): Insert and Shift added, so Shift+arrow can select.
-  Older Tracker firmware ignores both. DRAFT until tried on a Tracker; the rest stays FINAL.
-- Auto-repeat covers text, Backspace, Delete, Tab and the navigation keys. Enter, Esc, Insert,
+  Older Tracker firmware ignores both. Shift is FINAL (Shift+arrows tried on the
+  Tracker 2026-12-29); Insert is DRAFT until tried; the rest stays FINAL.
+- Auto-repeat covers text, Backspace, Delete, Tab, the navigation keys and the numpad's + and -. Enter, Esc, Insert,
   F keys and anything with Ctrl / Alt / Meta held do not repeat. Shift doesn't stop a
   held key from repeating.
 
