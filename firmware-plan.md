@@ -20,7 +20,7 @@ tested receiving it. Record changes here with a date.
 - CC 21: navigation and function keys (not text). Values:
   1 Up, 2 Down, 3 Left, 4 Right, 5 Home, 6 End, 7 PageUp, 8 PageDown,
   9 Insert (added 2026-12-29), 16-27 F1-F12.
-  Numpad with Num Lock off (DRAFT, 2026-12-29): 32-41 = 0-9, 42 `.`, 43 `/`, 44 `*`,
+  Numpad with Num Lock off (FINAL, tried on the Tracker 2026-12-29): 32-41 = 0-9, 42 `.`, 43 `/`, 44 `*`,
   45 `-`, 46 `+`. With Num Lock on these keys send CC 20 characters, except with Ctrl
   or Alt held. Its Enter is always CC 20 = 13.
   Num Lock itself sends nothing: the ESP32 keeps its state (off at start) and sets the
