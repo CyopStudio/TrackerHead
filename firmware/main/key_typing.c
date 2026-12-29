@@ -10,14 +10,14 @@ static uint8_t modifiers(const typing_t *t)
     return t->keys.bits[USAGE_FIRST_MODIFIER >> 3];
 }
 
-// Text and movement keys repeat. Enter, Esc, F keys and shortcuts don't: held
+// Text and movement keys repeat. Enter, Esc, Insert, F keys and shortcuts don't: held
 // a little too long, they would run an action many times. Shift is no shortcut.
 static bool repeats(key_cc_t msg, uint8_t mods)
 {
     if (key_map_modifiers(mods) & ~KEY_MOD_SHIFT) {
         return false;
     }
-    return msg.cc == CC_NAV ? msg.value < 16 : msg.value != '\r' && msg.value != 0x1B;
+    return msg.cc == CC_NAV ? msg.value < 9 : msg.value != '\r' && msg.value != 0x1B;
 }
 
 void typing_init(typing_t *t, typing_send_fn send, uint32_t delay_ms, uint32_t interval_ms)

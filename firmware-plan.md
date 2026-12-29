@@ -31,7 +31,7 @@ tested receiving it. Record changes here with a date.
   99), so nothing collides with Backspace, Tab or Enter. The media keys send nothing.
 - 2026-12-29 (agreed with the user): Insert and Shift added, so Shift+arrow can select.
   Older Tracker firmware ignores both. DRAFT until tried on a Tracker; the rest stays FINAL.
-- Auto-repeat covers text, Backspace, Delete, Tab and the navigation keys. Enter, Esc,
+- Auto-repeat covers text, Backspace, Delete, Tab and the navigation keys. Enter, Esc, Insert,
   F keys and anything with Ctrl / Alt / Meta held do not repeat. Shift doesn't stop a
   held key from repeating.
 
