@@ -3,11 +3,13 @@
 Phase 0  Keyboard only. ESP32 pairs with the Redragon keyboard, prints key reports.
 Phase 1  MIDI out only. Fixed CC on a timer to the Tracker (or a USB MIDI monitor).
 Phase 2  Join: keyboard -> ASCII -> CC on the typing channel. START HERE.
-Phase 3  Encoder strip (2x MCP23017 over I2C), relative CCs.
-Phase 4  TRS MIDI in via H11L1, merged into the same output queue.
+Phase 3  TRS MIDI in via H11L1, with A/B switch, merged into the same output queue.
+Phase 4  Encoder strip (2x MCP23017 over I2C), relative CCs.
 Phase 5  Hardware MIDI thru (H11L1 + 74HCT14) to DIN and TRS, with A/B switch.
 Phase 6  Power, USB data isolation, shielded audio, enclosure (printed).
 Phase 7  Custom PCB in KiCad replacing the prototype wiring (see pcb.md).
+
+Phases 3 and 4 were swapped on 2026-12-30: MIDI in now comes before the encoders.
 
 Phases 0 to 2 need only an ESP32 dev board, a TRS jack and three resistors.
 
