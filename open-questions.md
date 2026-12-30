@@ -45,3 +45,6 @@
 17. UNVERIFIED: audio in on 1/4" jacks. Check left and right, the level Line In takes
    before clipping, hum with In and Out connected to the same mixer, and crosstalk
    between the In and Out wiring.
+18. UNVERIFIED: the MIDI in merge (Phase 4). The H11L1 input circuit has not been built.
+   Check that it receives cleanly at 3.3 V, and that a MIDI clock stays steady at the
+   Tracker while typing fast and while a key repeats.

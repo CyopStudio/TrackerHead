@@ -28,6 +28,18 @@ Tracker MIDI out (TRS Type B) -> H11L1 -> 74HCT14 -> DIN and TRS.
 A/B switch (same DPDT idea) -> 220 ohm -> H11L1 pin 1, ring side -> pin 2, 1N4148 across.
 Sleeve not connected. H11L1 pin 6 = 3.3 V, pin 5 = GND, pin 4 -> GPIO16 with 470 ohm to 3.3 V.
 
+UNTESTED: this circuit has not been built yet. It can also be added to the standalone
+keyboard receiver (Phase 2 prototype), for a MIDI clock and typing together; see "MIDI in
+merge" in firmware-plan.md. Parts for that:
+- 1x MIDI in jack: 3.5 mm TRS or 5-pin DIN
+- 1x H11L1 optocoupler
+- 1x 220 ohm and 1x 470 ohm resistor
+- 1x 1N4148 diode
+
+With a DIN jack: pin 4 -> 220 ohm -> H11L1 pin 1, pin 5 -> H11L1 pin 2, pin 2 not
+connected. A TRS jack without the A/B switch is wired for one type only: the 220 ohm side
+is the tip for Type B, the ring for Type A.
+
 ## Encoders
 - I2C: GPIO21 SDA, GPIO22 SCL, 4.7k pull-ups to 3.3 V.
 - MCP23017 #1 address 0x20 (A0-A2 GND). #2 address 0x21 (A0 to 3.3 V).

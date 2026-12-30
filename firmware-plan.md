@@ -64,6 +64,16 @@ tested receiving it. Record changes here with a date.
 - Parse RX stream into whole messages (handle running status on input).
 - Pass clock, start, stop, continue (real-time bytes) immediately, between messages.
 - Everything else goes through the shared output queue.
+- Why it matters (2026-12-30): the keyboard receiver takes the Tracker's only MIDI in,
+  and Tracker Cycles 1.2 is getting MIDI clock sync. The merge is how an outside clock
+  and typing can be used together on MIDI in. Until it is built, the clock goes over USB
+  MIDI.
+- Real-time bytes must overtake queued messages. A 3-byte message already being sent
+  takes about 1 ms at 31250 baud, so typing can delay a clock tick by up to about 1 ms
+  (calculated, not measured).
+- Also an option for the standalone keyboard receiver (the Phase 2 prototype), not only
+  the full box: the same firmware plus the input circuit and parts list in hardware.md,
+  "TRS MIDI in". Nothing is built yet and the circuit is UNTESTED.
 
 ## Tracker firmware adaptation (parallel to Phases 0-2)
 - Goal: the Tracker reacts to the typing CCs early, so the mapping is proven from the
