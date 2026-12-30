@@ -25,20 +25,32 @@ Tracker MIDI out (TRS Type B) -> H11L1 -> 74HCT14 -> DIN and TRS.
 - A/B switch: DPDT swapping tip and ring.
 
 ## TRS MIDI in
-A/B switch (same DPDT idea) -> 220 ohm -> H11L1 pin 1, ring side -> pin 2, 1N4148 across.
-Sleeve not connected. H11L1 pin 6 = 3.3 V, pin 5 = GND, pin 4 -> GPIO16 with 470 ohm to 3.3 V.
+A/B switch (DPDT ON-ON, swaps tip and ring) -> 220 ohm -> H11L1 pin 1, other pole -> pin 2,
+1N4148 across pins 1-2, stripe to pin 1. Sleeve not connected. H11L1 pin 6 = 3.3 V, pin 5 = GND, pin 4 -> GPIO16 with 470 ohm to 3.3 V.
 
 UNTESTED: this circuit has not been built yet. It can also be added to the standalone
 keyboard receiver (Phase 2 prototype), for a MIDI clock and typing together; see "MIDI in
 merge" in firmware-plan.md. Parts for that:
-- 1x MIDI in jack: 3.5 mm TRS or 5-pin DIN
+- 1x 3.5 mm TRS (stereo) jack for MIDI in
+- 1x DPDT ON-ON switch, 6 terminals (A/B switch)
 - 1x H11L1 optocoupler
 - 1x 220 ohm and 1x 470 ohm resistor
 - 1x 1N4148 diode
 
-With a DIN jack: pin 4 -> 220 ohm -> H11L1 pin 1, pin 5 -> H11L1 pin 2, pin 2 not
-connected. A TRS jack without the A/B switch is wired for one type only: the 220 ohm side
-is the tip for Type B, the ring for Type A.
+A/B switch wiring (each pole has a common in the middle and a terminal at each end):
+
+| Terminal | Pole 1 | Pole 2 |
+| :--- | :--- | :--- |
+| Common (middle) | 220 ohm -> H11L1 pin 1 | H11L1 pin 2 |
+| Type B end | jack tip | jack ring |
+| Type A end | jack ring | jack tip |
+
+So the jack's tip goes to pole 1 "B" and pole 2 "A", and its ring to pole 1 "A" and
+pole 2 "B". The wrong position does no harm: the diode protects the H11L1 and no MIDI
+arrives. Label the ends A and B.
+
+With a 5-pin DIN jack instead, no switch is needed: pin 4 -> 220 ohm -> H11L1 pin 1,
+pin 5 -> H11L1 pin 2, pin 2 not connected.
 
 ## Encoders
 - I2C: GPIO21 SDA, GPIO22 SCL, 4.7k pull-ups to 3.3 V.
