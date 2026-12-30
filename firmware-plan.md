@@ -53,17 +53,27 @@ tested receiving it. Record changes here with a date.
 - UART2 at 31250 baud, TX GPIO17. Full 3-byte messages. Single FreeRTOS queue,
   single sender task.
 
-## Encoders (Phase 3)
+## MIDI in merge (Phase 3)
+- Parse RX stream into whole messages (handle running status on input).
+- Pass clock, start, stop, continue (real-time bytes) immediately, between messages.
+- Everything else goes through the shared output queue.
+- Why it matters (2026-12-30): the keyboard receiver takes the Tracker's only MIDI in,
+  and Tracker Cycles 1.2 is getting MIDI clock sync. The merge is how an outside clock
+  and typing can be used together on MIDI in. Until it is built, the clock goes over USB
+  MIDI.
+- Real-time bytes must overtake queued messages. A 3-byte message already being sent
+  takes about 1 ms at 31250 baud, so typing can delay a clock tick by up to about 1 ms
+  (calculated, not measured).
+- Also an option for the standalone keyboard receiver (the Phase 2 prototype), not only
+  the full box: the same firmware plus the input circuit and parts list in hardware.md,
+  "TRS MIDI in". Nothing is built yet and the circuit is UNTESTED.
+
+## Encoders (Phase 4)
 - 8 encoders, each A, B, push switch, on two MCP23017 (0x20, 0x21).
 - Interrupt driven via INT pins on GPIO26 and GPIO27; read both ports on interrupt.
 - Output relative CCs (proposal: 64 = no change, 65+ = clockwise steps, 63- = counter).
   Alternative: two's-complement style. Confirm with the user.
 - Push switch: CC 127 / 0 on its own CC numbers.
-
-## MIDI in merge (Phase 4)
-- Parse RX stream into whole messages (handle running status on input).
-- Pass clock, start, stop, continue (real-time bytes) immediately, between messages.
-- Everything else goes through the shared output queue.
 
 ## Tracker firmware adaptation (parallel to Phases 0-2)
 - Goal: the Tracker reacts to the typing CCs early, so the mapping is proven from the
