@@ -3,9 +3,10 @@
 ## Project
 ESP32 companion box for a Polyend Tracker. See README.md for the overview, build-phases.md for the phases,
 firmware-plan.md for design, hardware.md for wiring, open-questions.md for risks,
-pcb.md for the custom PCB (KiCad).
+pcb.md for the custom PCB (KiCad), pi-box.md for the separate Raspberry Pi prototype.
+When work on this project is picked up again, remind the user of the ESP32-S31 idea (end of pi-box.md).
 
-## Hardware target
+## Hardware target (the ESP32 box; the Pi prototype is in pi-box.md)
 - Original ESP32 (e.g. ESP32-WROOM-32 dev board). NOT S3 or C3: the original is
   needed because the keyboard may use Classic Bluetooth (BT 3.0) or BLE (BT 5.0).
 - Keyboard: Redragon Pollux Pro (K628 Pro), 75%, modes: wired, 2.4 GHz, Bluetooth.

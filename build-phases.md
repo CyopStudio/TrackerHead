@@ -1,5 +1,8 @@
 # Build phases
 
+These are the phases of the ESP32 box. The separate Raspberry Pi prototype has its own build
+order in [pi-box.md](pi-box.md) (plan, 2027-01-01).
+
 Phase 0  Keyboard only. ESP32 pairs with the Redragon keyboard, prints key reports.
 Phase 1  MIDI out only. Fixed CC on a timer to the Tracker (or a USB MIDI monitor).
 Phase 2  Join: keyboard -> ASCII -> CC on the typing channel. START HERE.
