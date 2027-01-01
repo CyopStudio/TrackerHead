@@ -23,7 +23,7 @@ stays as it is.
 
 - The Pi is the USB host and the Tracker is the device. Typing and encoders go over USB MIDI.
 - The Pi also passes 5 V on to the Tracker, so one supply runs both.
-- The ESP32 has no USB host, which is why this version uses a Pi.
+- The original ESP32 in the keyboard receiver has no USB host, which is why this version uses a Pi.
 
 ## Parts
 
@@ -140,13 +140,16 @@ Changes are made in the tracker-cycles repo, not here.
 Paul wants this raised again whenever work on TrackerHead is picked up.
 
 The ESP32-S31 is a candidate to replace the Pi: USB host, Classic Bluetooth, Bluetooth LE and
-Wi-Fi on one chip. It would start faster and need no shutdown. Before choosing it, check that
-boards can be bought and that its software supports USB host for MIDI, audio and storage.
+Wi-Fi on one chip. It should start faster and need no shutdown. Espressif lists development
+boards for it. Before choosing it, check UK stock, and that its software supports USB host
+for MIDI, audio and storage as well as Classic Bluetooth.
 
 ## Sources
 
 - [M5Stack 8-Encoder Unit](https://docs.m5stack.com/en/unit/8EnCoder): size, address, 5 V
   input, wire colours
 - [M5ROTATE8 library](https://github.com/RobTillaart/M5ROTATE8): counts per step, polling
+- [ESP32-S31](https://www.espressif.com/en/products/socs/esp32-s31) and its
+  [boards](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s31/esp32-s31-function-coreboard-1/user_guide.html)
 - Tracker Cycles: platforms/mk66/source/UsbImpl.cpp (Storage Mode), CHANGELOG.md (USB audio
   and storage), docs/tidal_typing.md (typing)
