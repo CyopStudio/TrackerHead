@@ -5,8 +5,16 @@
 
 #include "knobs.h"
 
+typedef enum {
+    MODE_CYCLES, // Tracker Cycles: typing and relative knobs
+    MODE_303,    // CE303 and Polix 303: the same knobs, no typing. The Tracker learns
+    MODE_CE,     // Tracker CE: CCs 0-127 in banks, no typing
+} box_mode_t;
+
+const char *config_mode_name(box_mode_t mode);
+
 typedef struct {
-    bool ce; // knobs for CE or CE303, no typing. Otherwise Tracker Cycles.
+    box_mode_t mode;
     int ce_channel;
     bank_t ce_banks[BANKS];
     int repeat_delay_ms;

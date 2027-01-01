@@ -76,7 +76,7 @@ static void on_push(int knob, bool down)
 
 static void on_keys(const hid_keys_t *keys)
 {
-    if (!s_config.ce) { // CE takes the typing messages for something else
+    if (s_config.mode == MODE_CYCLES) { // CE takes the typing messages for something else
         typing_keys(&s_typing, keys, now_ms());
     }
 }
@@ -84,8 +84,8 @@ static void on_keys(const hid_keys_t *keys)
 // Types "test" without a keyboard, to check the cable.
 static void send_test(void)
 {
-    if (s_config.ce) {
-        LOG("test message: not in CE mode, CE can't be typed to");
+    if (s_config.mode != MODE_CYCLES) {
+        LOG("test message: only in Tracker Cycles mode, CE can't be typed to");
         return;
     }
     LOG("test message%s", midi_out_connected() ? "" : ", but there is no Tracker");
@@ -95,13 +95,13 @@ static void send_test(void)
 }
 
 // Red: no Tracker. Blinking blue: searching for a keyboard. Blue: the keyboard
-// isn't here. Green: ready, which in CE mode doesn't take a keyboard. Off: the program isn't running.
+// isn't here. Green: ready, which only takes a keyboard for Tracker Cycles. Off: the program isn't running.
 static uint32_t light_colour(uint32_t now)
 {
     if (!midi_out_connected()) {
         return 0x200000;
     }
-    if (s_config.ce || keyboard_connected()) {
+    if (s_config.mode != MODE_CYCLES || keyboard_connected()) {
         return 0x001000;
     }
     return bluetooth_status() == BLUETOOTH_SEARCHING && now / LIGHT_MS % 2 ? 0 : 0x000020;
@@ -155,7 +155,7 @@ static void write_status(void)
     static char last[256];
     char text[256];
     snprintf(text, sizeof(text), "mode = %s\ntracker = %d\nkeyboard = %s\nencoders = %d\nbank = %d\n",
-             s_config.ce ? "ce" : "cycles", midi_out_connected(),
+             config_mode_name(s_config.mode), midi_out_connected(),
              keyboard_connected() ? "connected" : kKeyboard[bluetooth_status()], s_encoders_open,
              s_knobs.bank + 1);
     if (!strcmp(text, last)) {
@@ -227,13 +227,14 @@ int main(int argc, char **argv)
                 (uint32_t)s_config.repeat_interval_ms);
     s_typing.num_changed = keyboard_num_light;
     keyboard_init(on_keys);
-    knobs_init(&s_knobs, midi_out_cc, s_config.ce, s_config.ce_channel, s_config.ce_banks);
+    knobs_init(&s_knobs, midi_out_cc, s_config.mode == MODE_CE, s_config.ce_channel, s_config.ce_banks);
     s_driver = encoders_driver(s_config.encoders);
     uint32_t midi_at = now_ms(), scan_at = midi_at;
 
     for (bool stop = false; !stop;) {
         const uint32_t now = now_ms();
-        if (!midi_out_connected() && due(now, &midi_at, FIND_MS) && midi_out_find() && !s_config.ce) {
+        if (!midi_out_connected() && due(now, &midi_at, FIND_MS) && midi_out_find() &&
+            s_config.mode == MODE_CYCLES) {
             // Ctrl may have gone up or down while nobody was listening.
             send_key((key_cc_t) { CC_MODIFIERS, s_typing.sent_modifiers });
         }

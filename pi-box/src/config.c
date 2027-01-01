@@ -7,6 +7,13 @@
 
 #include "log.h"
 
+static const char *const kModes[] = { [MODE_CYCLES] = "cycles", [MODE_303] = "303", [MODE_CE] = "ce" };
+
+const char *config_mode_name(box_mode_t mode)
+{
+    return kModes[mode];
+}
+
 #define NO_BANK { "", { -1, -1, -1, -1, -1, -1, -1, -1 } }
 
 void config_defaults(config_t *c)
@@ -111,12 +118,13 @@ bool config_line(config_t *c, const char *line)
     }
 
     if (!strcmp(name, "mode")) {
-        const bool ce = !strcmp(value, "ce");
-        if (!ce && strcmp(value, "cycles")) {
-            return false;
+        for (int i = 0; i < (int)(sizeof(kModes) / sizeof(kModes[0])); i++) {
+            if (!strcmp(value, kModes[i])) {
+                c->mode = (box_mode_t)i;
+                return true;
+            }
         }
-        c->ce = ce;
-        return true;
+        return false;
     }
     if (!strcmp(name, "ce_channel")) {
         return number(value, 1, 16, &c->ce_channel);
@@ -176,7 +184,7 @@ int config_load(config_t *c, const char *path)
 
 void config_print(const config_t *c, FILE *out)
 {
-    fprintf(out, "mode = %s\nce_channel = %d\n", c->ce ? "ce" : "cycles", c->ce_channel);
+    fprintf(out, "mode = %s\nce_channel = %d\n", config_mode_name(c->mode), c->ce_channel);
     for (int i = 0; i < BANKS; i++) {
         const bank_t *b = &c->ce_banks[i];
         fprintf(out, "ce_bank%d =", i + 1);

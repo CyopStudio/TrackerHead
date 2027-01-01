@@ -3,7 +3,10 @@
 // Tracker Cycles: the DRAFT messages in ../../pi-box.md ("What the Tracker
 // firmware needs"), as tracker-cycles reads them: change both or neither.
 //
-// CE (and CE303): values 0-127 on the CC numbers that CE listens to. They come
+// CE303 and Polix 303: the same messages. There a push gives the knob whatever is
+// selected on the Tracker, which holds the assignments and the values.
+//
+// CE: values 0-127 on the CC numbers that CE listens to. They come
 // in banks of eight, and pushing knob N chooses bank N. CE never says what a
 // value is now, so each starts at a guess and the first click can make it jump.
 #pragma once

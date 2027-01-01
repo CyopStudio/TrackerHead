@@ -364,13 +364,14 @@ static void test_config(void)
     EXPECT(!memcmp(&shipped, &defaults, sizeof(shipped)));
 
     // What is printed is read back the same.
-    EXPECT(config_line(&c, "mode = ce") && c.ce && config_line(&c, "ce_channel = 16"));
+    EXPECT(config_line(&c, "mode = ce") && c.mode == MODE_CE && config_line(&c, "ce_channel = 16"));
     EXPECT(config_line(&c, "ce_bank5 = Two words: 0 - 119") && c.ce_banks[4].cc[2] == 119);
     EXPECT(!strcmp(c.ce_banks[4].name, "Two words") && c.ce_banks[4].cc[1] == CC_NONE);
     EXPECT(!config_line(&c, "ce_bank5 = X: 120") && !config_line(&c, "ce_bank5 = X 1"));
     EXPECT(!config_line(&c, "ce_bank5 = X: 1 2 3 4 5 6 7 8 9") && !config_line(&c, "ce_bank9 ="));
     EXPECT(c.ce_banks[4].cc[0] == 0 && !config_line(&c, "mode = mk2") && !config_line(&c, "ce_channel = 0"));
-    EXPECT(config_line(&c, "mode = ce"));
+    EXPECT(config_line(&c, "mode = 303") && c.mode == MODE_303);
+    EXPECT(!strcmp(config_mode_name(c.mode), "303") && config_line(&c, "mode = ce"));
     FILE *f = fopen("build.conf", "w");
     config_print(&c, f);
     fclose(f);
@@ -382,7 +383,7 @@ static void test_config(void)
         EXPECT(!strcmp(c.ce_banks[i].name, again.ce_banks[i].name));
         EXPECT(!memcmp(c.ce_banks[i].cc, again.ce_banks[i].cc, KNOBS));
     }
-    EXPECT(again.ce && again.ce_channel == 16 && again.repeat_delay_ms == 250);
+    EXPECT(again.mode == MODE_CE && again.ce_channel == 16 && again.repeat_delay_ms == 250);
 }
 
 static void test_pick(void)

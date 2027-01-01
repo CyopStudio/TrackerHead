@@ -8,7 +8,7 @@ A separate box next to the Tracker, joined to it by one USB cable. It has a Blue
 keyboard, 8 encoders and wireless access to the SD card. It has no audio or MIDI jacks, so
 there are no sockets to line up with the Tracker's and less strain on them.
 
-The software is written (typing, encoders, a mode for Tracker CE and CE303, and a settings page
+The software is written (typing, encoders, modes for CE303 / Polix 303 and for Tracker CE, and a settings page
 over Wi-Fi), but not tried on a real Pi: setup steps and what has been tested are in [pi-box/README.md](pi-box/README.md).
 
 This sits alongside the ESP32 plan ([build-phases.md](build-phases.md),
@@ -108,8 +108,9 @@ Changes are made in the tracker-cycles repo, not here.
   reads them from USB, so this box needs that version. The messages stay the same as in
   [firmware-plan.md](firmware-plan.md).
 - **Tracker CE** needs no changes: in CE mode the box sends the CCs that CE already listens to. CE
-  can't be typed to. CE303 needs a small one, made in the tracker-cycles repo, before the
-  CP303's own knobs take them (CC 110-119, like CE's synths).
+  can't be typed to.
+- **CE303 and Polix 303** get push to learn, made in their own repos. The box sends them the encoder
+  messages below; a push gives the knob what is selected on the Tracker.
 - **Encoders in Tracker Cycles.** New messages. Proposal, DRAFT and not agreed: channel 16, CC 102-109 for
   turns (64 = no change, above = clockwise clicks, below = counter-clockwise), CC 110-117 for
   pushes (127 down, 0 up). The box sends clicks only and the Tracker holds the values. Both

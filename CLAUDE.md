@@ -17,8 +17,8 @@ When work on this project is picked up again, remind the user of the ESP32-S31 i
 ## Pi box software (pi-box/)
 - One C program; typing is compiled from firmware/main (key_map, key_typing), so both boxes
   send the same. Don't copy those files.
-- Two modes that never mix: Tracker Cycles (typing and relative knobs) and CE/CE303 (absolute CCs in
-  banks, no typing); see knobs.h. CE's CC numbers come from CE's source.
+- Three modes that never mix: Tracker Cycles (typing and relative knobs), CE303 / Polix 303 (the same
+  knobs, no typing; the Tracker does push to learn) and CE (absolute CCs in banks, no typing); see knobs.h. CE's CC numbers come from CE's source.
 - The settings page (install/trackerhead-web, Python's standard library only) is a separate program, so
   it can't hold up typing. All of it is behind the password: whoever gets in can replace the software.
 - Encoder hardware stays behind encoder_driver.h. The M5Stack unit needs a STOP between

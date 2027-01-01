@@ -1,7 +1,8 @@
 # Box software for the Raspberry Pi Zero 2 W
 
 For Tracker Cycles: a Bluetooth keyboard types into the Tracker, and eight encoders turn
-numbers in the code. For Tracker CE and CE303: the encoders send MIDI CCs. All over one USB
+numbers in the code. For CE303, Polix 303 and Tracker CE: the encoders turn
+their settings. All over one USB
 cable. It starts by itself when the Pi gets power, and has a web page for its settings. The plan for the box,
 its parts and wiring is in [../pi-box.md](../pi-box.md).
 
@@ -12,7 +13,7 @@ its parts and wiring is in [../pi-box.md](../pi-box.md).
 - The Pi, a microSD card (8 GB or more) and a card reader for the PC
 - A 2.4 GHz Wi-Fi network: the Pi Zero 2 W doesn't see 5 GHz ones
 - A Tracker, with one of:
-  - Tracker CE as it is, or CE303, for the knobs (see "With CE and CE303")
+  - Tracker CE as it is, or a CE303 or Polix 303 with push to learn, for the knobs only
   - Tracker Cycles that takes typing and encoders over USB
     ([tracker-cycles PR 56](https://github.com/CyopStudio/tracker-cycles/pull/56)).
     Older versions only listen to the MIDI jack.
@@ -75,7 +76,7 @@ Open **http://trackerhead.local** on a phone or computer that is on the same Wi-
 It asks for a name (anything) and the password from the installation. On the page:
 
 - what is connected
-- Tracker Cycles or CE, and for CE: the MIDI channel and what each knob does
+- what is on the Tracker, and for Tracker CE: the MIDI channel and what each knob does
 - another keyboard, key repeat, the direction of the knobs
 - the Wi-Fi network
 - **updates**: choose the new zip and it is installed. If the new version doesn't run, the
@@ -101,22 +102,34 @@ The small light next to the encoder unit's switch tells how it is going:
 | red | no Tracker on the USB cable |
 | blinking blue | searching: put the keyboard in pairing mode |
 | blue | the keyboard is known, but off or asleep |
-| green | ready (in CE mode: the Tracker is there, no keyboard needed) |
+| green | ready (without Tracker Cycles: the Tracker is there, no keyboard needed) |
 | off | the program isn't running |
 
-In CE mode one of the eight lights at the knobs is lit too: that of the chosen bank.
+With Tracker CE, one of the eight lights at the knobs is lit too: that of the chosen bank.
 
-### With CE and CE303
+### With CE303 and Polix 303
 
-Choose **CE or CE303** on the settings page. On the Tracker: **Config, MIDI, CC in = USB**, and the
-same channel as on the page (or All). Tracker CE needs no changes for this.
+Choose **CE303 or Polix 303** on the settings page. It needs a version of them that has push to
+learn; nothing has to be set on the Tracker.
+
+- Knobs 1 to 8 begin as **cutoff, resonance, env mod, decay, accent, drive, reverb, delay**.
+- **Push to learn:** select anything on the Tracker and push a knob. From then on the knob turns that.
+- Turn a knob while it is pushed for fine steps.
+- Hold a knob for about a second, without turning, to get its first setting back.
+
+The Tracker holds the values, so nothing jumps. The keyboard does nothing in this mode.
+
+### With Tracker CE
+
+Choose **Tracker CE** on the settings page. On the Tracker: **Config, MIDI, CC in = USB**, and the
+same channel as on the page (or All). Tracker CE needs no changes for this, and can't learn.
 
 The eight knobs work in banks. **Push knob 1 for bank 1, knob 2 for bank 2** and so on:
 
 | Bank | Knobs 1 to 8 | Changes |
 | :--- | :--- | :--- |
 | 1 Samples | volume, panning, tune, cutoff, resonance, overdrive, delay, reverb | the last used sample instrument |
-| 2 Synths | macros 1 to 6, delay, reverb | the last used synth: Tracker Mini and Tracker+, or the CP303 |
+| 2 Synths | macros 1 to 6, delay, reverb | the last used synth: Tracker Mini and Tracker+ |
 | 3 Performance | effects 1 to 8 | only while the performance screen is open |
 | 4 Mixer | volume of tracks 1 to 8 | always |
 
@@ -127,10 +140,6 @@ The page can change them and add four more.
 - Turn faster for bigger steps.
 - The keyboard does nothing in this mode: CE can't be typed to, and would take the typing
   messages for other settings.
-- **CE303**: the CP303's own knobs (cutoff, resonance, env mod, slide, accent, octave) need a
-  CE303 newer than 1.2.0b, in which the Tracker passes these messages on to it. Loading
-  a patch puts them back to the middle on the Tracker, and the box can't see that. Slide and
-  accent turn on with one click up, and off with one click down.
 
 ## When something doesn't work
 
@@ -163,10 +172,13 @@ makes it is the ESP32 box's own (`key_map.c`, `key_typing.c` in ../firmware/main
 encoders send the DRAFT in [../pi-box.md](../pi-box.md): channel 16, CC 102-109 = 64 + clicks,
 CC 110-117 = 127 pushed, 0 let go.
 
+With CE303 and Polix 303 the knobs send the same as with Tracker Cycles, agreed on 2027-01-01. The
+Tracker takes channel 16, CC 102-117 before CE's own CCs, and keeps the assignments and values.
+
 In CE mode the knobs send values 0-127 on CE's own CC numbers, on the chosen channel. They come
 from CE's source (`handleUSBControlChange` in mtMidi.cpp, `getControlChangeDelta` in
 fIinstrEdit.cpp). CC 102-117 mean something else in each mode, so the box is always in one of
-them, and sends no typing in CE mode.
+them, and types only in Tracker Cycles mode.
 
 ## Code
 
@@ -210,7 +222,8 @@ And for 0.2.0, the settings page, in the same emulated computer:
 
 The encoder code has only been tested on a PC, against a copy of the unit's behaviour
 written from [M5Stack's firmware source](https://github.com/m5stack/M5Unit-8Encoder-Internal-FW).
-The CC numbers for CE and CE303 were read in their source, and not tried on a Tracker.
+The CC numbers for CE were read in its source. Neither they nor push to learn have been tried on a
+Tracker. 0.3.0 (the CE303 / Polix 303 mode) only ran on a PC, not in the emulated computer.
 
 **UNVERIFIED, needs the hardware:** everything in "To test" in ../pi-box.md, Raspberry Pi OS
 itself (the installer, its Bluetooth and Wi-Fi, the steps above), the encoder unit on the Pi's I2C,

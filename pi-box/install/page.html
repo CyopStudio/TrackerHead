@@ -31,7 +31,8 @@ dt { color:var(--soft) } dd { margin:0; overflow-wrap:anywhere }
 dd::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; background:var(--soft) }
 dd.good::before { background:var(--good) } dd.bad::before { background:var(--bad) }
 .pair { display:grid; grid-template-columns:1fr 1fr; gap:0 12px }
-.modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px }
+.modes { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin-bottom:12px }
+.modes button { padding:8px 4px }
 .modes button,.banks button { background:var(--bg); font-weight:500 }
 button[aria-pressed=true] { background:var(--on)!important; color:var(--on-text); border-color:var(--on); font-weight:600 }
 .banks { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin-bottom:12px }
@@ -63,9 +64,16 @@ button[aria-pressed=true] { background:var(--on)!important; color:var(--on-text)
   <h2>What's on the Tracker?</h2>
   <div class="modes" role="group" aria-label="Firmware on the Tracker">
     <button data-mode="cycles">Tracker Cycles</button>
-    <button data-mode="ce">CE or CE303</button>
+    <button data-mode="303">CE303 or Polix 303</button>
+    <button data-mode="ce">Tracker CE</button>
   </div>
   <p class="soft" data-for="cycles">The keyboard types code, and the knobs change the numbers in it.</p>
+  <div class="soft" data-for="303">
+    <p>Select anything on the Tracker and push a knob: from then on the knob turns that. Turn it while it is pushed for fine steps.
+      Hold it for a second to get its first setting back.</p>
+    <p>To begin with, knobs 1 to 8 are cutoff, resonance, env mod, decay, accent, drive, reverb and delay.
+      The keyboard does nothing in this mode.</p>
+  </div>
   <p class="soft" data-for="ce">The knobs turn CE's own settings. The keyboard does nothing, because CE can't be typed to.
     On the Tracker, open Config, MIDI and set CC in to USB, with the same channel as below.</p>
 </section>
@@ -144,8 +152,8 @@ const GROUPS = {
   "Sample instrument": [[7, "Volume"], [10, "Panning"], [5, "Tune"], [3, "Finetune"], [9, "Filter type"], [1, "Cutoff"],
     [11, "Resonance"], [12, "Overdrive"], [13, "Bit depth"], [15, "Delay send"], [14, "Reverb send"],
     [16, "Wavetable or grain position"], [17, "Window or grain length"], [18, "Grain shape"], [19, "Grain loop"]],
-  "Synth, or the CP303": range(110, ["Macro 1, 303 cutoff", "Macro 2, 303 resonance", "Macro 3, 303 env mod", "Macro 4, 303 slide",
-    "Macro 5, 303 accent", "Macro 6, 303 octave", "Synth delay send", "Synth reverb send", "Synth panning", "Synth level"]),
+  "Synth": range(110, ["Macro 1", "Macro 2", "Macro 3", "Macro 4", "Macro 5", "Macro 6",
+    "Synth delay send", "Synth reverb send", "Synth panning", "Synth level"]),
   "Mixer": [...range(71, [1,2,3,4,5,6,7,8].map(n => `Track ${n} volume`)), [79, "Delay level"], [80, "Reverb level"],
     [81, "Dry level"], [82, "Line in level"]],
   "Performance screen": [...range(51, [1,2,3,4,5,6,7,8,9,10,11,12].map(n => `Effect ${n}`)),
