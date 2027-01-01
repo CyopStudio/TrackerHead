@@ -47,7 +47,7 @@ static bool after(uint32_t now, uint32_t at)
 static const char *error_text(sd_bus_message *m)
 {
     const sd_bus_error *e = sd_bus_message_get_error(m);
-    return e ? e->message ? e->message : e->name : "?";
+    return !e ? "?" : e->message && *e->message ? e->message : e->name;
 }
 
 // ---------------------------------------------------------------- requests
@@ -306,9 +306,11 @@ static bool open_bus(void)
         r = sd_bus_add_object_vtable(s_bus, NULL, AGENT_PATH, "org.bluez.Agent1", kAgent, NULL);
     }
     if (r >= 0) {
-        r = sd_bus_match_signal_async(s_bus, NULL, "org.freedesktop.DBus", "/org/freedesktop/DBus",
-                                      "org.freedesktop.DBus", "NameOwnerChanged", owner_changed,
-                                      NULL, NULL);
+        r = sd_bus_add_match_async(s_bus, NULL,
+                                   "type='signal',sender='org.freedesktop.DBus',"
+                                   "interface='org.freedesktop.DBus',member='NameOwnerChanged',"
+                                   "arg0='" BLUEZ "'",
+                                   owner_changed, NULL, NULL);
     }
     if (r < 0) {
         if (r != last_error) {
