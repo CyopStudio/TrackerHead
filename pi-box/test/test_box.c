@@ -1,0 +1,333 @@
+#include <linux/input-event-codes.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "bluetooth_pick.h"
+#include "config.h"
+#include "encoder_m5stack.h"
+#include "encoders.h"
+#include "evdev_keys.h"
+#include "key_typing.h"
+
+static int s_failed;
+#define EXPECT(cond)                                              \
+    do {                                                          \
+        if (!(cond)) {                                            \
+            printf("%s:%d: %s\n", __FILE__, __LINE__, #cond);     \
+            s_failed++;                                           \
+        }                                                         \
+    } while (0)
+
+static uint8_t s_sent[256][2];
+static int s_count;
+
+static void record(uint8_t cc, uint8_t value)
+{
+    if (s_count < 256) {
+        s_sent[s_count][0] = cc;
+        s_sent[s_count++][1] = value;
+    }
+}
+
+static void record_key(key_cc_t msg)
+{
+    record(msg.cc, msg.value);
+}
+
+static bool sent(int i, uint8_t cc, uint8_t value)
+{
+    return i < s_count && s_sent[i][0] == cc && s_sent[i][1] == value;
+}
+
+// ---------------------------------------------------------------- keys
+
+// Every key the ESP32 box sends must be reachable from Linux, once.
+static void test_keys(void)
+{
+    int seen[256] = { 0 };
+    for (unsigned code = 0; code < 1024; code++) {
+        seen[evdev_usage(code)]++;
+    }
+    for (int usage = 1; usage < 256; usage++) {
+        key_cc_t msg;
+        const bool used = key_map((uint8_t)usage, 0, false, false, &msg) || usage == 0x39 ||
+                          usage == 0x53 || usage >= 0xE0;
+        // 0x32 is the other name of the \ key: Linux gives both the same code.
+        const bool wanted = used && usage != 0x32 && usage <= 0xE7;
+        if (seen[usage] != wanted) {
+            printf("usage 0x%02x: %d codes\n", usage, seen[usage]);
+            s_failed++;
+        }
+    }
+    EXPECT(evdev_usage(KEY_POWER) == 0 && evdev_usage(100000) == 0);
+
+    typing_t t;
+    typing_init(&t, record_key, 400, 30);
+    hid_keys_t k = { 0 };
+    hid_keys_set(&k, evdev_usage(KEY_LEFTSHIFT));
+    hid_keys_set(&k, evdev_usage(KEY_2));
+    s_count = 0;
+    typing_keys(&t, &k, 0);
+    EXPECT(s_count == 2 && sent(0, 22, 8) && sent(1, 20, '@'));
+}
+
+// ---------------------------------------------------------------- encoders
+
+static void test_encoders(void)
+{
+    encoders_t e;
+    encoder_state_t st = { .count = { 100, -5 } };
+    encoders_init(&e, record, 2, false);
+    s_count = 0;
+    encoders_update(&e, &st, 0); // the totals it starts with are no turns
+    EXPECT(s_count == 0);
+
+    st.count[0] += 1; // half a click, then the other half
+    encoders_update(&e, &st, 10);
+    EXPECT(s_count == 0);
+    st.count[0] += 1;
+    encoders_update(&e, &st, 20);
+    EXPECT(s_count == 1 && sent(0, 102, 65));
+    st.count[7] -= 6;
+    encoders_update(&e, &st, 30);
+    EXPECT(s_count == 2 && sent(1, 109, 61));
+    encoders_update(&e, &st, 200);
+    EXPECT(s_count == 2);
+
+    // A click with a count missing is a click, once it rests.
+    s_count = 0;
+    st.count[1] += 1;
+    encoders_update(&e, &st, 300);
+    encoders_update(&e, &st, 399);
+    EXPECT(s_count == 0);
+    encoders_update(&e, &st, 400);
+    EXPECT(s_count == 1 && sent(0, 103, 65));
+    encoders_update(&e, &st, 600);
+    EXPECT(s_count == 1);
+    // A count missing in a longer turn adds nothing, and doesn't shift the next click.
+    st.count[1] -= 5;
+    encoders_update(&e, &st, 700);
+    encoders_update(&e, &st, 900);
+    EXPECT(s_count == 2 && sent(1, 103, 62));
+    st.count[1] += 2;
+    encoders_update(&e, &st, 1000);
+    EXPECT(s_count == 3 && sent(2, 103, 65));
+    // A knob that is only nudged and falls back
+    st.count[1] += 1;
+    encoders_update(&e, &st, 1200);
+    st.count[1] -= 1;
+    encoders_update(&e, &st, 1210);
+    encoders_update(&e, &st, 1400);
+    EXPECT(s_count == 3);
+
+    // Push, turn, let go: in that order, though read together.
+    s_count = 0;
+    st.pushed = 1 << 2;
+    encoders_update(&e, &st, 2000);
+    EXPECT(s_count == 0); // a contact that bounces isn't a push
+    st.count[2] += 2;
+    encoders_update(&e, &st, 2010);
+    EXPECT(s_count == 2 && sent(0, 112, 127) && sent(1, 104, 65));
+    st.pushed = 0;
+    encoders_update(&e, &st, 2020);
+    st.pushed = 1 << 2;
+    encoders_update(&e, &st, 2030);
+    st.pushed = 0;
+    encoders_update(&e, &st, 2040);
+    EXPECT(s_count == 2);
+    st.count[2] -= 2;
+    encoders_update(&e, &st, 2050);
+    EXPECT(s_count == 4 && sent(2, 104, 63) && sent(3, 112, 0));
+
+    // The unit restarts: its total is 0 again. Nothing turns.
+    st.count[3] = 5000;
+    encoders_init(&e, record, 2, true);
+    encoders_update(&e, &st, 3000);
+    st.count[3] = 0;
+    s_count = 0;
+    encoders_update(&e, &st, 3010);
+    EXPECT(s_count == 0);
+    st.count[3] = INT32_MIN; // and a total that wraps
+    encoders_update(&e, &st, 3020);
+    st.count[3] = INT32_MAX - 1;
+    encoders_update(&e, &st, 3030);
+    EXPECT(s_count == 1 && sent(0, 105, 65)); // -2, reversed
+
+    st.pushed = 0x81;
+    encoders_update(&e, &st, 3040);
+    encoders_update(&e, &st, 3050);
+    s_count = 0;
+    encoders_lost(&e);
+    EXPECT(s_count == 2 && sent(0, 110, 0) && sent(1, 117, 0));
+}
+
+// ---------------------------------------------------------------- the M5Stack unit
+// Behaves as its firmware source does: the answer is prepared when a write has
+// ended, one counter at a time, and 0x61 is cleared by reading it.
+
+static struct {
+    uint8_t version;
+    int32_t count[8];
+    uint8_t up[8];
+    uint8_t changed;
+    uint8_t out[16];
+    int out_size;
+    uint8_t light[3];
+    int messages;
+    bool gone;
+    int misread; // the so-manieth counter read from now on is wrong
+} s_unit;
+
+static void prepare(const void *data, int size)
+{
+    memcpy(s_unit.out, data, (size_t)size);
+    s_unit.out_size = size;
+}
+
+static bool unit_write(const uint8_t *data, int size)
+{
+    s_unit.messages++;
+    if (s_unit.gone) {
+        return false;
+    }
+    const uint8_t reg = data[0];
+    if (size == 1 && reg < 0x20) {
+        prepare(&s_unit.count[reg / 4], 4);
+        if (s_unit.misread && --s_unit.misread == 0) {
+            s_unit.out[0] ^= 0x10;
+        }
+    } else if (size == 1 && reg >= 0x50 && reg < 0x58) {
+        prepare(&s_unit.up[reg - 0x50], s_unit.version >= 2 ? 0x58 - reg : 1);
+    } else if (size == 1 && reg == 0x61 && s_unit.version >= 2) {
+        prepare(&s_unit.changed, 1);
+        s_unit.changed = 0;
+    } else if (size == 4 && reg == 0x88) {
+        memcpy(s_unit.light, data + 1, 3);
+    } else if (size == 1 && reg == 0xFE) {
+        prepare(&s_unit.version, 1);
+    } else {
+        EXPECT(!"a message the unit doesn't know");
+    }
+    return true;
+}
+
+static bool unit_read(uint8_t *data, int size)
+{
+    s_unit.messages++;
+    if (s_unit.gone) {
+        return false;
+    }
+    EXPECT(size <= s_unit.out_size);
+    memcpy(data, s_unit.out, (size_t)size);
+    return true;
+}
+
+static void test_m5stack(uint8_t version)
+{
+    static const m5_bus_t bus = { unit_write, unit_read };
+    encoder_state_t st = { 0 };
+    memset(&s_unit, 0, sizeof(s_unit));
+    memset(s_unit.up, 1, sizeof(s_unit.up));
+    s_unit.version = version;
+    s_unit.count[6] = -300;
+    EXPECT(m5_start(&bus));
+    EXPECT(m5_read(&st) && st.count[6] == -300 && st.pushed == 0);
+
+    s_unit.count[1] += 3;
+    s_unit.changed = 1 << 1;
+    s_unit.up[0] = s_unit.up[7] = 0;
+    EXPECT(m5_read(&st) && st.count[1] == 3 && st.pushed == 0x81);
+
+    s_unit.count[4] = 2; // the change flag got lost
+    for (int i = 0; i < 8; i++) {
+        EXPECT(m5_read(&st));
+    }
+    EXPECT(st.count[4] == 2);
+
+    for (int i = 1; i <= 10; i++) { // a counter misread on the bus never shows
+        s_unit.changed = 0xFF;
+        s_unit.misread = i;
+        EXPECT(m5_read(&st));
+        EXPECT(!memcmp(st.count, s_unit.count, sizeof(st.count)));
+    }
+    s_unit.misread = 0;
+
+    s_unit.messages = 0;
+    EXPECT(m5_read(&st));
+    EXPECT(version < 2 || s_unit.messages == 6); // about 2.5 ms at 100 kHz
+
+    EXPECT(m5_light(0x102030) && s_unit.light[0] == 0x10 && s_unit.light[2] == 0x30);
+
+    s_unit.gone = true;
+    int reads = 0;
+    while (m5_read(&st) && reads < 100) {
+        reads++;
+    }
+    EXPECT(reads == 9 && st.count[6] == -300 && st.pushed == 0x81);
+    EXPECT(!m5_start(&bus));
+}
+
+// ---------------------------------------------------------------- settings, Bluetooth
+
+static void test_config(void)
+{
+    config_t c;
+    config_defaults(&c);
+    EXPECT(config_line(&c, "\r\n") && config_line(&c, "  # a comment\n"));
+    EXPECT(config_line(&c, "repeat_delay_ms = 250   # faster\r\n") && c.repeat_delay_ms == 250);
+    EXPECT(config_line(&c, "i2c_address=0x42") && c.i2c_address == 0x42);
+    EXPECT(config_line(&c, "midi_device = /dev/snd/midiC2D0 ") && !strcmp(c.midi_device, "/dev/snd/midiC2D0"));
+    EXPECT(config_line(&c, "midi_device =") && !c.midi_device[0]);
+    EXPECT(config_line(&c, "encoder_reverse = 1") && c.encoder_reverse);
+    EXPECT(!config_line(&c, "repeat_delay_ms = fast") && !config_line(&c, "repeat_delay_ms = 1"));
+    EXPECT(!config_line(&c, "encoders = adafruit") && !strcmp(c.encoders, "m5stack"));
+    EXPECT(!config_line(&c, "colour = 1") && !config_line(&c, "hello"));
+    EXPECT(c.repeat_delay_ms == 250);
+
+    config_t shipped, defaults; // the file that is installed says what the defaults are
+    config_defaults(&defaults);
+    memset(&shipped, 0, sizeof(shipped));
+    EXPECT(config_load(&shipped, "../install/trackerhead.conf"));
+    EXPECT(shipped.repeat_delay_ms == defaults.repeat_delay_ms &&
+           shipped.repeat_interval_ms == defaults.repeat_interval_ms &&
+           !strcmp(shipped.encoders, defaults.encoders) &&
+           !strcmp(shipped.i2c_device, defaults.i2c_device) &&
+           shipped.i2c_address == defaults.i2c_address &&
+           shipped.counts_per_click == defaults.counts_per_click && !shipped.midi_device[0]);
+}
+
+static void test_pick(void)
+{
+    static bt_objects_t o = {
+        .devices = {
+            { .path = "mouse", .appearance = 0x03C2, .icon = "input-mouse", .hid = true, .rssi = -20 },
+            { .path = "phone", .icon = "phone", .rssi = -30 },
+            { .path = "unseen", .appearance = 0x03C1, .rssi = BT_NO_SIGNAL },
+            { .path = "classic", .icon = "input-keyboard", .rssi = -30 },
+            { .path = "le", .appearance = 0x03C1, .hid = true, .rssi = -80 },
+            { .path = "bare", .hid = true, .rssi = -20 },
+        },
+        .count = 6,
+    };
+    EXPECT(!strcmp(bt_pick_keyboard(&o)->path, "le"));
+    o.devices[4].rssi = BT_NO_SIGNAL;
+    EXPECT(!strcmp(bt_pick_keyboard(&o)->path, "bare"));
+    o.devices[5].paired = true;
+    EXPECT(!strcmp(bt_pick_keyboard(&o)->path, "classic"));
+    EXPECT(!strcmp(bt_paired_keyboard(&o)->path, "bare"));
+    o.devices[3].paired = o.devices[3].connected = true;
+    EXPECT(!strcmp(bt_paired_keyboard(&o)->path, "classic"));
+    EXPECT(!bt_pick_keyboard(&o));
+}
+
+int main(void)
+{
+    test_keys();
+    test_encoders();
+    test_m5stack(1);
+    test_m5stack(3);
+    test_config();
+    test_pick();
+    printf(s_failed ? "%d checks FAILED\n" : "all tests passed\n", s_failed);
+    return s_failed != 0;
+}

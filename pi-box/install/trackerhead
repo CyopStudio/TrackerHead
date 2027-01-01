@@ -1,0 +1,35 @@
+#!/bin/sh
+# Looks after the TrackerHead box program.
+usage() {
+    echo "sudo trackerhead status    what is connected, and the last messages"
+    echo "sudo trackerhead log       follow the messages (Ctrl+C ends it)"
+    echo "sudo trackerhead test      type \"test\" on the Tracker"
+    echo "sudo trackerhead forget    forget the keyboard and search for a new one"
+    echo "sudo trackerhead restart   after a change in /etc/trackerhead.conf"
+    exit 1
+}
+[ $# -eq 1 ] || usage
+if [ "$(id -u)" != 0 ]; then
+    echo "Put sudo in front: sudo trackerhead $1"
+    exit 1
+fi
+case "$1" in
+status)
+    systemctl --no-pager --lines=25 status trackerhead
+    echo
+    echo "MIDI devices (the Tracker should be here):"
+    cat /proc/asound/cards 2>/dev/null || echo "none"
+    # Low voltage shows here, on a real Pi
+    command -v vcgencmd >/dev/null && vcgencmd get_throttled
+    exit 0
+    ;;
+log) exec journalctl -u trackerhead -f -n 50 -o cat ;;
+test)
+    systemctl kill -s USR1 trackerhead || exit 1
+    sleep 1
+    journalctl -u trackerhead -n 50 -o cat | grep '^test message' | tail -n 1
+    ;;
+forget) systemctl kill -s USR2 trackerhead && echo "Now put the keyboard in Bluetooth pairing mode." ;;
+restart) exec systemctl restart trackerhead ;;
+*) usage ;;
+esac
