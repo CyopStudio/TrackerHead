@@ -8,6 +8,7 @@
 #include "encoders.h"
 #include "evdev_keys.h"
 #include "key_typing.h"
+#include "knobs.h"
 
 static int s_failed;
 #define EXPECT(cond)                                              \
@@ -73,11 +74,82 @@ static void test_keys(void)
 
 // ---------------------------------------------------------------- encoders
 
+static uint8_t s_channel;
+static knobs_t s_knobs;
+
+static void record_knob(uint8_t channel, uint8_t cc, uint8_t value)
+{
+    s_channel = channel;
+    record(cc, value);
+}
+
+static void on_turn(int knob, int clicks, uint32_t now)
+{
+    knobs_turn(&s_knobs, knob, clicks, now);
+}
+
+static void on_push(int knob, bool down)
+{
+    knobs_push(&s_knobs, knob, down);
+}
+
+static void test_ce(void)
+{
+    config_t c;
+    config_defaults(&c);
+    knobs_t k;
+    knobs_init(&k, record_knob, true, 3, c.ce_banks);
+    s_count = 0;
+    knobs_turn(&k, 0, 1, 1000);
+    knobs_turn(&k, 0, -2, 2000);
+    EXPECT(s_count == 2 && s_channel == 3 && sent(0, 7, 65) && sent(1, 7, 63));
+    knobs_turn(&k, 0, -1, 2020); // fast
+    knobs_turn(&k, 0, -20, 2040);
+    EXPECT(sent(2, 7, 58) && sent(3, 7, 0));
+    knobs_turn(&k, 3, 1, 3000); // at the end already
+    EXPECT(s_count == 5 && sent(4, 1, 127));
+
+    s_count = 0;
+    EXPECT(knobs_light(&k, 0) && !knobs_light(&k, 3));
+    knobs_push(&k, 3, true);
+    knobs_push(&k, 3, false);
+    EXPECT(s_count == 0 && k.bank == 3 && knobs_light(&k, 3) && !knobs_light(&k, 0));
+    knobs_push(&k, 7, true); // an empty bank
+    EXPECT(k.bank == 3);
+    knobs_turn(&k, 7, -1, 4000);
+    EXPECT(s_count == 1 && sent(0, 78, 109));
+    knobs_push(&k, 0, true); // values are kept
+    knobs_turn(&k, 0, 1, 5000);
+    EXPECT(sent(1, 7, 1));
+
+    // Choices of a few, and a knob that does nothing
+    EXPECT(config_line(&c, "ce_bank1 =") && config_line(&c, "ce_bank2 = My own: 9 - 41"));
+    knobs_init(&k, record_knob, true, 1, c.ce_banks);
+    EXPECT(k.bank == 1);
+    s_count = 0;
+    knobs_turn(&k, 0, 1, 10);
+    knobs_turn(&k, 0, 1, 20);
+    knobs_turn(&k, 1, 1, 30);
+    knobs_turn(&k, 2, 1, 40);
+    knobs_turn(&k, 2, 1, 50);
+    EXPECT(s_count == 4 && sent(0, 9, 32) && sent(1, 9, 64) && sent(3, 41, 2));
+
+    for (int i = 0; i < BANKS; i++) {
+        memset(c.ce_banks[i].cc, CC_NONE, KNOBS);
+    }
+    knobs_init(&k, record_knob, true, 1, c.ce_banks);
+    knobs_turn(&k, 0, 1, 10);
+    EXPECT(s_count == 4);
+}
+
 static void test_encoders(void)
 {
+    config_t c;
+    config_defaults(&c);
+    knobs_init(&s_knobs, record_knob, false, 1, c.ce_banks);
     encoders_t e;
     encoder_state_t st = { .count = { 100, -5 } };
-    encoders_init(&e, record, 2, false);
+    encoders_init(&e, on_turn, on_push, 2, false);
     s_count = 0;
     encoders_update(&e, &st, 0); // the totals it starts with are no turns
     EXPECT(s_count == 0);
@@ -87,7 +159,7 @@ static void test_encoders(void)
     EXPECT(s_count == 0);
     st.count[0] += 1;
     encoders_update(&e, &st, 20);
-    EXPECT(s_count == 1 && sent(0, 102, 65));
+    EXPECT(s_count == 1 && sent(0, 102, 65) && s_channel == 16);
     st.count[7] -= 6;
     encoders_update(&e, &st, 30);
     EXPECT(s_count == 2 && sent(1, 109, 61));
@@ -141,7 +213,7 @@ static void test_encoders(void)
 
     // The unit restarts: its total is 0 again. Nothing turns.
     st.count[3] = 5000;
-    encoders_init(&e, record, 2, true);
+    encoders_init(&e, on_turn, on_push, 2, true);
     encoders_update(&e, &st, 3000);
     st.count[3] = 0;
     s_count = 0;
@@ -172,7 +244,7 @@ static struct {
     uint8_t changed;
     uint8_t out[16];
     int out_size;
-    uint8_t light[3];
+    uint8_t light[LIGHTS][3];
     int messages;
     bool gone;
     int misread; // the so-manieth counter read from now on is wrong
@@ -201,8 +273,8 @@ static bool unit_write(const uint8_t *data, int size)
     } else if (size == 1 && reg == 0x61 && s_unit.version >= 2) {
         prepare(&s_unit.changed, 1);
         s_unit.changed = 0;
-    } else if (size == 4 && reg == 0x88) {
-        memcpy(s_unit.light, data + 1, 3);
+    } else if (size == 4 && reg >= 0x70 && reg <= 0x88) {
+        memcpy(s_unit.light[(reg - 0x70) / 3], data + 1, 3);
     } else if (size == 1 && reg == 0xFE) {
         prepare(&s_unit.version, 1);
     } else {
@@ -256,7 +328,8 @@ static void test_m5stack(uint8_t version)
     EXPECT(m5_read(&st));
     EXPECT(version < 2 || s_unit.messages == 6); // about 2.5 ms at 100 kHz
 
-    EXPECT(m5_light(0x102030) && s_unit.light[0] == 0x10 && s_unit.light[2] == 0x30);
+    EXPECT(m5_light(STATUS_LIGHT, 0x102030) && s_unit.light[8][0] == 0x10 && s_unit.light[8][2] == 0x30);
+    EXPECT(m5_light(1, 0x405060) && s_unit.light[1][1] == 0x50 && !s_unit.light[0][0]);
 
     s_unit.gone = true;
     int reads = 0;
@@ -287,13 +360,29 @@ static void test_config(void)
     config_t shipped, defaults; // the file that is installed says what the defaults are
     config_defaults(&defaults);
     memset(&shipped, 0, sizeof(shipped));
-    EXPECT(config_load(&shipped, "../install/trackerhead.conf"));
-    EXPECT(shipped.repeat_delay_ms == defaults.repeat_delay_ms &&
-           shipped.repeat_interval_ms == defaults.repeat_interval_ms &&
-           !strcmp(shipped.encoders, defaults.encoders) &&
-           !strcmp(shipped.i2c_device, defaults.i2c_device) &&
-           shipped.i2c_address == defaults.i2c_address &&
-           shipped.counts_per_click == defaults.counts_per_click && !shipped.midi_device[0]);
+    EXPECT(config_load(&shipped, "../install/trackerhead.conf") == 0);
+    EXPECT(!memcmp(&shipped, &defaults, sizeof(shipped)));
+
+    // What is printed is read back the same.
+    EXPECT(config_line(&c, "mode = ce") && c.ce && config_line(&c, "ce_channel = 16"));
+    EXPECT(config_line(&c, "ce_bank5 = Two words: 0 - 119") && c.ce_banks[4].cc[2] == 119);
+    EXPECT(!strcmp(c.ce_banks[4].name, "Two words") && c.ce_banks[4].cc[1] == CC_NONE);
+    EXPECT(!config_line(&c, "ce_bank5 = X: 120") && !config_line(&c, "ce_bank5 = X 1"));
+    EXPECT(!config_line(&c, "ce_bank5 = X: 1 2 3 4 5 6 7 8 9") && !config_line(&c, "ce_bank9 ="));
+    EXPECT(c.ce_banks[4].cc[0] == 0 && !config_line(&c, "mode = mk2") && !config_line(&c, "ce_channel = 0"));
+    EXPECT(config_line(&c, "mode = ce"));
+    FILE *f = fopen("build.conf", "w");
+    config_print(&c, f);
+    fclose(f);
+    config_t again;
+    config_defaults(&again);
+    EXPECT(config_load(&again, "build.conf") == 0);
+    remove("build.conf");
+    for (int i = 0; i < BANKS; i++) {
+        EXPECT(!strcmp(c.ce_banks[i].name, again.ce_banks[i].name));
+        EXPECT(!memcmp(c.ce_banks[i].cc, again.ce_banks[i].cc, KNOBS));
+    }
+    EXPECT(again.ce && again.ce_channel == 16 && again.repeat_delay_ms == 250);
 }
 
 static void test_pick(void)
@@ -324,6 +413,7 @@ int main(void)
 {
     test_keys();
     test_encoders();
+    test_ce();
     test_m5stack(1);
     test_m5stack(3);
     test_config();

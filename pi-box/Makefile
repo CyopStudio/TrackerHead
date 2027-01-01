@@ -4,7 +4,7 @@
 #   make bundle          build/trackerhead-box-<version>.zip for the microSD card
 # Needs libsystemd-dev. For the bundle also gcc-aarch64-linux-gnu, zip, and
 # ARM64_LIB = a folder with the arm64 libsystemd.so.0 to link with.
-VERSION := 0.1.0
+VERSION := 0.2.0
 SHARED := ../firmware/main
 CFLAGS ?= -O2 -g
 ALL_CFLAGS = $(CFLAGS) -std=gnu11 -Wall -Wextra -Werror -Isrc -I$(SHARED) -DBOX_VERSION='"$(VERSION)"'

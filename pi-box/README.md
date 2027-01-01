@@ -1,7 +1,8 @@
 # Box software for the Raspberry Pi Zero 2 W
 
-A Bluetooth keyboard types into the Tracker, and eight encoders turn numbers in the code,
-all over one USB cable. It starts by itself when the Pi gets power. The plan for the box,
+For Tracker Cycles: a Bluetooth keyboard types into the Tracker, and eight encoders turn
+numbers in the code. For Tracker CE and CE303: the encoders send MIDI CCs. All over one USB
+cable. It starts by itself when the Pi gets power, and has a web page for its settings. The plan for the box,
 its parts and wiring is in [../pi-box.md](../pi-box.md).
 
 **Status (2027-01-01): not tried on any real hardware yet**, see "What has been tested".
@@ -10,9 +11,11 @@ its parts and wiring is in [../pi-box.md](../pi-box.md).
 
 - The Pi, a microSD card (8 GB or more) and a card reader for the PC
 - A 2.4 GHz Wi-Fi network: the Pi Zero 2 W doesn't see 5 GHz ones
-- A Tracker with Tracker Cycles that takes typing and encoders over USB
-  ([tracker-cycles PR 56](https://github.com/CyopStudio/tracker-cycles/pull/56)).
-  Older versions only listen to the MIDI jack.
+- A Tracker, with one of:
+  - Tracker CE as it is, or CE303, for the knobs (see "With CE and CE303")
+  - Tracker Cycles that takes typing and encoders over USB
+    ([tracker-cycles PR 56](https://github.com/CyopStudio/tracker-cycles/pull/56)).
+    Older versions only listen to the MIDI jack.
 - `trackerhead-box-<version>.zip`, this software
 
 ## 1. Write the card (Windows)
@@ -52,10 +55,12 @@ its parts and wiring is in [../pi-box.md](../pi-box.md).
 3. Then:
 
        sudo sh /boot/firmware/trackerhead/install.sh
+
+4. At the end it shows the **password of the settings page**. Write it down, then:
+
        sudo reboot
 
-That was the last time you need the PC. To update later, copy a new `trackerhead` folder to
-the card the same way and run `install.sh` again. Your settings are kept.
+That was the last time the card has to come out. Everything else is on the settings page.
 
 ## 4. Use it
 
@@ -64,6 +69,31 @@ the card the same way and run `install.sh` again. Your settings are kept.
    keep other ones out of pairing mode. After that it reconnects by itself.
 3. Type.
 
+### The settings page
+
+Open **http://trackerhead.local** on a phone or computer that is on the same Wi-Fi as the box.
+It asks for a name (anything) and the password from the installation. On the page:
+
+- what is connected
+- Tracker Cycles or CE, and for CE: the MIDI channel and what each knob does
+- another keyboard, key repeat, the direction of the knobs
+- the Wi-Fi network
+- **updates**: choose the new zip and it is installed. If the new version doesn't run, the
+  box goes back to the one before.
+- **switching off**, which is what to do before you pull the power. Pulling the plug while it
+  runs can damage the files on the card.
+
+The page isn't encrypted, so use it on your own network and not on a public one.
+
+**The box's own Wi-Fi.** If the box finds no network it knows within a minute after starting, it
+makes one called **TrackerHead**, with the same password as the page. Join it and open
+http://10.42.0.1 (your phone may warn that there is no internet: stay connected). It is for
+setting up, such as choosing another network. It goes off after ten minutes without the page
+open, because the Pi has a single radio for Wi-Fi and Bluetooth and the keyboard needs it. To
+get it back, restart the box.
+
+### The lights
+
 The small light next to the encoder unit's switch tells how it is going:
 
 | Light | |
@@ -71,11 +101,36 @@ The small light next to the encoder unit's switch tells how it is going:
 | red | no Tracker on the USB cable |
 | blinking blue | searching: put the keyboard in pairing mode |
 | blue | the keyboard is known, but off or asleep |
-| green | ready |
+| green | ready (in CE mode: the Tracker is there, no keyboard needed) |
 | off | the program isn't running |
 
-**Before pulling the power**, switch the Pi off with `sudo poweroff` over SSH when you can.
-Pulling the plug can damage the files on its card.
+In CE mode one of the eight lights at the knobs is lit too: that of the chosen bank.
+
+### With CE and CE303
+
+Choose **CE or CE303** on the settings page. On the Tracker: **Config, MIDI, CC in = USB**, and the
+same channel as on the page (or All). Tracker CE needs no changes for this.
+
+The eight knobs work in banks. **Push knob 1 for bank 1, knob 2 for bank 2** and so on:
+
+| Bank | Knobs 1 to 8 | Changes |
+| :--- | :--- | :--- |
+| 1 Samples | volume, panning, tune, cutoff, resonance, overdrive, delay, reverb | the last used sample instrument |
+| 2 Synths | macros 1 to 6, delay, reverb | the last used synth: Tracker Mini and Tracker+, or the CP303 |
+| 3 Performance | effects 1 to 8 | only while the performance screen is open |
+| 4 Mixer | volume of tracks 1 to 8 | always |
+
+The page can change them and add four more.
+
+- CE doesn't tell the box where its settings are, so a value can jump at the first click, and
+  again after you choose another instrument.
+- Turn faster for bigger steps.
+- The keyboard does nothing in this mode: CE can't be typed to, and would take the typing
+  messages for other settings.
+- **CE303**: the CP303's own knobs (cutoff, resonance, env mod, slide, accent, octave) need a
+  CE303 newer than 1.2.0b, in which the Tracker passes these messages on to it. Loading
+  a patch puts them back to the middle on the Tracker, and the box can't see that. Slide and
+  accent turn on with one click up, and off with one click down.
 
 ## When something doesn't work
 
@@ -86,11 +141,12 @@ Over SSH:
 | `sudo trackerhead status` | what is connected, and the last messages |
 | `sudo trackerhead test` | types "test" on the Tracker, without a keyboard |
 | `sudo trackerhead forget` | forgets the keyboard and searches for a new one |
+| `sudo trackerhead password` | shows the settings page's password. Put a new one behind it to change it |
 | `sudo trackerhead log` | follows the messages |
 
-Settings are in `/etc/trackerhead.conf` (`sudo nano /etc/trackerhead.conf`, then
-`sudo trackerhead restart`): key repeat, which way the knobs turn, and `log_midi = 1` to see
-every message that is sent.
+The settings are in `/etc/trackerhead.conf` (`sudo nano /etc/trackerhead.conf`, then
+`sudo trackerhead restart`). `log_midi = 1`, to see every message that is sent, is only there.
+To see what the settings page does: `journalctl -u trackerhead-web`.
 
 - **The knobs jump or miss steps:** the Pi's I2C has a known fault with chips that make it
   wait, as the encoder unit's may. Each change is read twice because of that. If it still
@@ -107,17 +163,25 @@ makes it is the ESP32 box's own (`key_map.c`, `key_typing.c` in ../firmware/main
 encoders send the DRAFT in [../pi-box.md](../pi-box.md): channel 16, CC 102-109 = 64 + clicks,
 CC 110-117 = 127 pushed, 0 let go.
 
+In CE mode the knobs send values 0-127 on CE's own CC numbers, on the chosen channel. They come
+from CE's source (`handleUSBControlChange` in mtMidi.cpp, `getControlChangeDelta` in
+fIinstrEdit.cpp). CC 102-117 mean something else in each mode, so the box is always in one of
+them, and sends no typing in CE mode.
+
 ## Code
 
-One program in C, one thread, no libraries beyond what Raspberry Pi OS Lite has.
+The box program is in C, with one thread. The settings page is a separate program in Python, so
+that it never holds up typing. Nothing beyond what Raspberry Pi OS Lite has.
 
 - `bluetooth`, `bluetooth_pick` pairs and reconnects, by asking Linux's Bluetooth service
 - `keyboard`, `evdev_keys` reads the keys from Linux and keeps them from its login screen
 - `encoders` turns totals into clicks and pushes
+- `knobs` turns those into messages, for Tracker Cycles or for CE
 - `encoder_m5stack` the only file that knows the M5Stack unit. For other encoders write
   another `encoder_driver_t` (encoder_driver.h) and add it to `encoders_driver()`.
 - `midi_out` finds the Tracker and sends
-- `install/` what goes on the card next to the program
+- `install/trackerhead-web`, `install/page.html` the settings page, updates and the box's own Wi-Fi
+- `install/` also has the rest of what goes on the card next to the program
 
 `make test` runs the tests without hardware, `make bundle` makes the zip (see the Makefile).
 
@@ -134,10 +198,21 @@ BlueZ 5.83), with the program from the zip and everything set up by `install.sh`
 - the keyboard's power key doesn't switch the computer off
 - the program starts by itself after a restart
 
+And for 0.2.0, the settings page, in the same emulated computer:
+
+- installed over 0.1.0 with the settings kept
+- an update from the page, and two broken ones (a damaged program, a page that doesn't
+  start): the box went back by itself
+- the box's own Wi-Fi, with NetworkManager and pretend radios: it came up after a minute
+  without a network, a pretend phone joined, got an address and opened the page. From there,
+  a network with a wrong password (the box came back with its own) and with the right one
+- CE mode chosen on the page: nothing typed is sent, also after a restart
+
 The encoder code has only been tested on a PC, against a copy of the unit's behaviour
 written from [M5Stack's firmware source](https://github.com/m5stack/M5Unit-8Encoder-Internal-FW).
+The CC numbers for CE and CE303 were read in their source, and not tried on a Tracker.
 
 **UNVERIFIED, needs the hardware:** everything in "To test" in ../pi-box.md, Raspberry Pi OS
-itself (the installer, its Bluetooth, the steps above), the encoder unit on the Pi's I2C,
+itself (the installer, its Bluetooth and Wi-Fi, the steps above), the encoder unit on the Pi's I2C,
 which way the knobs turn, counts per click, a Classic Bluetooth keyboard, and the real
 Tracker on the cable.

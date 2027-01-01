@@ -10,4 +10,4 @@ typedef struct {
 
 bool m5_start(const m5_bus_t *bus);
 bool m5_read(encoder_state_t *state);
-bool m5_light(uint32_t rgb);
+bool m5_light(int light, uint32_t rgb);

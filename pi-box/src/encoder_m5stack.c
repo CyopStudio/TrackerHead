@@ -25,7 +25,6 @@
 #define REG_CHANGED 0x61
 #define REG_LIGHTS 0x70  // + 3 * light, R G B; the ninth sits at the switch
 #define REG_VERSION 0xFE
-#define STATUS_LIGHT 8
 #define MAX_FAILURES 10  // in a row, then it counts as gone
 
 static m5_bus_t s_bus;
@@ -127,9 +126,9 @@ bool m5_read(encoder_state_t *state)
     return s_failures < MAX_FAILURES;
 }
 
-bool m5_light(uint32_t rgb)
+bool m5_light(int light, uint32_t rgb)
 {
-    const uint8_t msg[4] = { REG_LIGHTS + 3 * STATUS_LIGHT, (uint8_t)(rgb >> 16),
+    const uint8_t msg[4] = { (uint8_t)(REG_LIGHTS + 3 * light), (uint8_t)(rgb >> 16),
                              (uint8_t)(rgb >> 8), (uint8_t)rgb };
     return s_bus.write(msg, sizeof(msg));
 }

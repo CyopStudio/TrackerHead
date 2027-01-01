@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TrackerHead</title>
+<style>
+:root { --bg:#131416; --card:#1d1f22; --line:#34373c; --text:#eceae6; --soft:#a3a5a8;
+  --on:#f0b64a; --on-text:#1a1406; --good:#63c98a; --bad:#f0806c; color-scheme:dark }
+* { box-sizing:border-box }
+body { margin:0; background:var(--bg); color:var(--text); font:16px/1.45 system-ui,sans-serif }
+main { max-width:620px; margin:0 auto; padding:20px 16px 110px }
+h1 { font-size:24px; margin:0 0 14px; letter-spacing:-.01em }
+h1 small { font-size:14px; font-weight:400; color:var(--soft); margin-left:6px }
+section { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:16px; margin:0 0 14px }
+h2 { font-size:17px; margin:0 0 12px }
+p { margin:0 0 12px } p:last-child { margin-bottom:0 }
+.soft { color:var(--soft); font-size:14px }
+label { display:block; font-size:14px; color:var(--soft); margin:0 0 12px }
+label.check { display:flex; align-items:center; gap:10px; color:var(--text); font-size:16px; min-height:44px; margin:0 }
+input,select,button { font:inherit; color:inherit; min-height:44px; border-radius:8px; border:1px solid var(--line); background:var(--bg); padding:8px 12px }
+label input:not([type=checkbox]),label select { display:block; width:100%; margin-top:4px; color:var(--text); font-size:16px }
+input[type=checkbox] { width:22px; min-height:22px; accent-color:var(--on) }
+input[type=file] { width:100%; margin:0 0 12px }
+button { cursor:pointer; background:#2a2d31; font-weight:600 }
+button:disabled { opacity:.5; cursor:default }
+button.sure { background:var(--bad); border-color:var(--bad); color:#220a05 }
+:focus-visible { outline:2px solid var(--on); outline-offset:2px }
+dl { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; margin:0 }
+dt { color:var(--soft) } dd { margin:0; overflow-wrap:anywhere }
+dd::before { content:""; display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:8px; background:var(--soft) }
+dd.good::before { background:var(--good) } dd.bad::before { background:var(--bad) }
+.pair { display:grid; grid-template-columns:1fr 1fr; gap:0 12px }
+.modes { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px }
+.modes button,.banks button { background:var(--bg); font-weight:500 }
+button[aria-pressed=true] { background:var(--on)!important; color:var(--on-text); border-color:var(--on); font-weight:600 }
+.banks { display:grid; grid-template-columns:repeat(8,1fr); gap:6px; margin-bottom:12px }
+.banks button { padding:0; min-width:0 } .banks .empty { color:var(--soft); border-style:dashed }
+.knobs { display:grid; grid-template-columns:1fr 1fr; gap:0 12px }
+#save { position:fixed; inset:auto 0 0 0; background:#2a2d31; border-top:1px solid var(--line); padding:12px 16px }
+#save div { max-width:588px; margin:0 auto; display:flex; gap:10px; align-items:center }
+#save span { flex:1 }
+#do-save { background:var(--on); color:var(--on-text); border-color:var(--on) }
+#note { position:fixed; left:16px; right:16px; top:12px; max-width:588px; margin:0 auto; padding:12px 16px; border-radius:10px; background:var(--text); color:#111; z-index:2 }
+#note.bad { background:var(--bad) }
+[hidden] { display:none!important }
+</style>
+</head>
+<body>
+<main>
+<h1>TrackerHead <small id="version"></small></h1>
+
+<section>
+  <dl>
+    <dt>Tracker</dt><dd id="s-tracker"></dd>
+    <dt>Keyboard</dt><dd id="s-keyboard"></dd>
+    <dt>Knobs</dt><dd id="s-encoders"></dd>
+    <dt>Wi-Fi</dt><dd id="s-wifi"></dd>
+  </dl>
+</section>
+
+<section>
+  <h2>What's on the Tracker?</h2>
+  <div class="modes" role="group" aria-label="Firmware on the Tracker">
+    <button data-mode="cycles">Tracker Cycles</button>
+    <button data-mode="ce">CE or CE303</button>
+  </div>
+  <p class="soft" data-for="cycles">The keyboard types code, and the knobs change the numbers in it.</p>
+  <p class="soft" data-for="ce">The knobs turn CE's own settings. The keyboard does nothing, because CE can't be typed to.
+    On the Tracker, open Config, MIDI and set CC in to USB, with the same channel as below.</p>
+</section>
+
+<section data-for="ce">
+  <h2>Knobs</h2>
+  <div class="banks" id="banks" role="group" aria-label="Bank"></div>
+  <p class="soft">Push knob 1 on the box for bank 1, knob 2 for bank 2, and so on. CE doesn't say where its settings
+    are, so a value can jump at the first click.</p>
+  <label>Name of this bank <input id="bank-name" maxlength="20" autocomplete="off"></label>
+  <div class="knobs" id="knobs"></div>
+  <label>MIDI channel <select data-set="ce_channel" id="channel"></select></label>
+</section>
+
+<section>
+  <h2>Keyboard</h2>
+  <div class="pair">
+    <label>Repeat starts after (ms) <input data-set="repeat_delay_ms" type="number" inputmode="numeric" min="100" max="2000"></label>
+    <label>Then every (ms) <input data-set="repeat_interval_ms" type="number" inputmode="numeric" min="5" max="1000"></label>
+  </div>
+  <p><button data-do="forget" data-sure="Really forget it?" data-done="Forgotten. Now put the new keyboard in Bluetooth pairing mode.">Use another keyboard</button>
+  <button data-do="test" data-done="Sent. The Tracker should show: test" data-for="cycles">Type "test"</button></p>
+</section>
+
+<section>
+  <h2>Knob unit</h2>
+  <label class="check"><input type="checkbox" data-set="encoder_reverse"> Turn the other way round</label>
+  <label>One click of a knob counts as
+    <select data-set="encoder_counts_per_click">
+      <option value="2">one (normal)</option><option value="1">one, if it now counts as half</option>
+      <option value="4">one, if it now counts as two</option>
+    </select></label>
+</section>
+
+<section>
+  <h2>Wi-Fi</h2>
+  <p class="soft" id="wifi-message" role="status"></p>
+  <label>Network <input id="ssid" list="seen" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+  <datalist id="seen"></datalist>
+  <label>Its password <input id="wifi-key" type="password" autocomplete="off"></label>
+  <button id="join">Connect</button>
+  <p class="soft" style="margin-top:12px">Only 2.4 GHz networks work. If the box finds no network it knows when it starts, it makes
+    its own, called TrackerHead, with the same password as this page. Then the page is at http://10.42.0.1</p>
+</section>
+
+<section>
+  <h2>Update</h2>
+  <p class="soft" id="update-message" role="status"></p>
+  <input type="file" id="zip" accept=".zip" aria-label="The new version, a zip file">
+  <button id="update">Install this version</button>
+  <p class="soft" style="margin-top:12px">Choose trackerhead-box-….zip as it was downloaded. Your settings stay. Keep the power on
+    until the page says it's done.</p>
+</section>
+
+<section>
+  <h2>Switch off</h2>
+  <p class="soft">Before you pull the power. Wait until the knob unit's light is off, then ten seconds more.
+    To start again, take the power away and give it back.</p>
+  <button data-do="shutdown" data-sure="Really switch off?" data-done="Switching off.">Switch off the box</button>
+</section>
+</main>
+
+<div id="save" hidden><div><span>Not saved yet</span><button id="undo">Undo</button><button id="do-save">Save</button></div></div>
+<div id="note" role="alert" hidden></div>
+
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const all = (css, fn) => document.querySelectorAll(css).forEach(fn);
+
+// CE's CC numbers, from its source (mtMidi.cpp and the instrument editor).
+const range = (from, names) => names.map((name, i) => [from + i, name]);
+const env = (from, what, to = "type") => range(from, [to, "attack or LFO shape", "decay or LFO speed", "sustain", "release", "amount"]
+  .map(part => `${what}: ${part}`));
+const GROUPS = {
+  "Sample instrument": [[7, "Volume"], [10, "Panning"], [5, "Tune"], [3, "Finetune"], [9, "Filter type"], [1, "Cutoff"],
+    [11, "Resonance"], [12, "Overdrive"], [13, "Bit depth"], [15, "Delay send"], [14, "Reverb send"],
+    [16, "Wavetable or grain position"], [17, "Window or grain length"], [18, "Grain shape"], [19, "Grain loop"]],
+  "Synth, or the CP303": range(110, ["Macro 1, 303 cutoff", "Macro 2, 303 resonance", "Macro 3, 303 env mod", "Macro 4, 303 slide",
+    "Macro 5, 303 accent", "Macro 6, 303 octave", "Synth delay send", "Synth reverb send", "Synth panning", "Synth level"]),
+  "Mixer": [...range(71, [1,2,3,4,5,6,7,8].map(n => `Track ${n} volume`)), [79, "Delay level"], [80, "Reverb level"],
+    [81, "Dry level"], [82, "Line in level"]],
+  "Performance screen": [...range(51, [1,2,3,4,5,6,7,8,9,10,11,12].map(n => `Effect ${n}`)),
+    ...range(41, [1,2,3,4,5,6,7,8].map(n => `Track ${n} pattern`))],
+  "Sample envelopes": [...env(20, "Volume"), ...env(26, "Panning"), ...env(83, "Cutoff"), ...env(102, "Wavetable"),
+    ...env(108, "Grain").slice(0, 2)],
+};
+
+let saved = null, draft = null, bank = 1;
+
+const parse = line => {
+  const at = line.indexOf(":");
+  const cc = at < 0 ? [] : line.slice(at + 1).trim().split(/\s+/).filter(Boolean);
+  return { name: at < 0 ? "" : line.slice(0, at).trim(), cc: Array.from({ length: 8 }, (_, i) => cc[i] || "-") };
+};
+const format = b => b.name || b.cc.some(c => c !== "-") ? `${b.name}: ${b.cc.join(" ")}` : "";
+const key = () => "ce_bank" + bank;
+
+function note(text, bad) {
+  $("note").textContent = text;
+  $("note").className = bad ? "bad" : "";
+  $("note").hidden = false;
+  clearTimeout(note.timer);
+  note.timer = setTimeout(() => $("note").hidden = true, bad ? 9000 : 5000);
+}
+
+async function post(path, body) {
+  let answer;
+  try {
+    answer = await fetch(path, { method: "POST", headers: { "X-TrackerHead": "1" }, body: body instanceof Blob ? body : JSON.stringify(body) });
+  } catch { throw new Error("The box doesn't answer. Is it on, and on the same Wi-Fi?"); }
+  const data = await answer.json().catch(() => ({}));
+  if (!answer.ok) throw new Error(data.error || "The box said no.");
+}
+
+const changed = () => Object.keys(draft).filter(name => draft[name] !== saved[name]);
+function set(name, value) { draft[name] = value; $("save").hidden = !changed().length; }
+
+function option(value, text) { const o = new Option(text, value); return o; }
+
+function drawBank() {
+  const b = parse(draft[key()]);
+  $("bank-name").value = b.name;
+  b.cc.forEach((cc, i) => {
+    const select = $("knob" + i);
+    if (![...select.options].some(o => o.value === cc)) select.append(option(cc, "CC " + cc));
+    select.value = cc;
+  });
+  all("#banks button", (button, i) => {
+    const used = parse(draft["ce_bank" + (i + 1)]);
+    button.setAttribute("aria-pressed", bank === i + 1);
+    button.className = format(used) ? "" : "empty";
+    button.title = used.name || "empty";
+  });
+}
+
+function draw() {
+  all("[data-set]", el => {
+    const value = draft[el.dataset.set];
+    if (el.type === "checkbox") { el.checked = value === "1"; return; }
+    if (el.tagName === "SELECT" && ![...el.options].some(o => o.value === value)) el.append(option(value, value));
+    el.value = value;
+  });
+  all("[data-for]", el => el.hidden = el.dataset.for !== draft.mode);
+  all("[data-mode]", el => el.setAttribute("aria-pressed", el.dataset.mode === draft.mode));
+  drawBank();
+  $("save").hidden = !changed().length;
+}
+
+function say(id, text, look) { $(id).textContent = text; $(id).className = look || ""; }
+
+function show(state) {
+  const s = state.status, ce = s.mode === "ce", running = "tracker" in s;
+  $("version").textContent = state.version;
+  say("s-tracker", !running ? "the box program isn't running" : s.tracker === "1" ? "connected" : "not on the cable", s.tracker === "1" ? "good" : "bad");
+  say("s-keyboard", { off: "Bluetooth isn't working", searching: "searching: put it in pairing mode", waiting: "off or asleep", connected: "connected" }[s.keyboard] || "unknown",
+    s.keyboard === "connected" ? "good" : s.keyboard === "off" ? "bad" : "");
+  const at = ce && saved ? parse(saved["ce_bank" + s.bank] || "").name || s.bank : "";
+  say("s-encoders", s.encoders === "1" ? "connected" + (at ? `, bank ${at}` : "") : "not found", s.encoders === "1" ? "good" : "");
+  const w = state.wifi;
+  say("s-wifi", w.own ? "the box's own, TrackerHead" : w.network || "not connected", w.own || w.network ? "good" : "");
+  $("wifi-message").textContent = w.message; $("wifi-message").hidden = !w.message;
+  $("update-message").textContent = state.update; $("update-message").hidden = !state.update;
+  $("seen").replaceChildren(...w.seen.map(name => option(name, name)));
+  if (!saved || !changed().length) {
+    const fresh = JSON.stringify(state.settings) !== JSON.stringify(saved);
+    saved = state.settings;
+    if (fresh) { draft = { ...saved }; draw(); }
+  }
+}
+
+async function look() {
+  if (!document.hidden) {
+    try {
+      const answer = await fetch("/state");
+      if (answer.ok) show(await answer.json());
+    } catch { say("s-tracker", "the box doesn't answer", "bad"); }
+  }
+  setTimeout(look, 2000);
+}
+
+for (let i = 1; i <= 8; i++) {
+  const button = document.createElement("button");
+  button.textContent = i;
+  button.onclick = () => { bank = i; drawBank(); };
+  $("banks").append(button);
+  const label = document.createElement("label"), select = document.createElement("select");
+  label.append("Knob " + i, select);
+  select.id = "knob" + (i - 1);
+  select.append(option("-", "nothing"));
+  for (const [name, items] of Object.entries(GROUPS)) {
+    const group = document.createElement("optgroup");
+    group.label = name;
+    group.append(...items.map(([cc, text]) => option(String(cc), text)));
+    select.append(group);
+  }
+  select.onchange = () => { const b = parse(draft[key()]); b.cc[i - 1] = select.value; set(key(), format(b)); drawBank(); };
+  $("knobs").append(label);
+}
+for (let i = 1; i <= 16; i++) $("channel").append(option(String(i), i));
+$("bank-name").oninput = event => {
+  const b = parse(draft[key()]);
+  b.name = event.target.value.replace(/[^ -~]|[:#=]/g, "").trim();
+  set(key(), format(b));
+};
+all("[data-set]", el => el.onchange = () => set(el.dataset.set, el.type === "checkbox" ? (el.checked ? "1" : "0") : el.value));
+all("[data-mode]", el => el.onclick = () => { set("mode", el.dataset.mode); draw(); });
+$("undo").onclick = () => { draft = { ...saved }; draw(); };
+
+async function busy(button, work) {
+  button.disabled = true;
+  try { await work(); } catch (error) { note(error.message, true); }
+  button.disabled = false;
+}
+$("do-save").onclick = event => busy(event.target, async () => {
+  const names = changed(), sent = { ...draft };
+  await post("/settings", Object.fromEntries(names.map(name => [name, sent[name]])));
+  saved = sent;
+  draw();
+  note("Saved.");
+});
+all("[data-do]", el => {
+  const text = el.textContent;
+  el.onclick = () => {
+    if (el.dataset.sure && !el.classList.contains("sure")) {
+      el.classList.add("sure"); el.textContent = el.dataset.sure;
+      setTimeout(() => { el.classList.remove("sure"); el.textContent = text; }, 4000);
+      return;
+    }
+    busy(el, async () => { await post("/action", { do: el.dataset.do }); note(el.dataset.done); });
+  };
+});
+$("join").onclick = event => busy(event.target, async () => {
+  await post("/wifi", { name: $("ssid").value, password: $("wifi-key").value });
+  $("wifi-key").value = "";
+  note("The box changes to that network now. Put this device on it too, then open http://trackerhead.local. If it doesn't work, the box goes back.");
+});
+$("update").onclick = event => busy(event.target, async () => {
+  const file = $("zip").files[0];
+  if (!file) throw new Error("First choose the zip file.");
+  await post("/update", file);
+  note("Installing. This takes about half a minute.");
+});
+look();
+</script>
+</body>
+</html>

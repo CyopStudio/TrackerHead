@@ -7,9 +7,23 @@
 
 #include "log.h"
 
+#define NO_BANK { "", { -1, -1, -1, -1, -1, -1, -1, -1 } }
+
 void config_defaults(config_t *c)
 {
     *c = (config_t) {
+        .ce_channel = 1,
+        .ce_banks = {
+            // volume, pan, tune, cutoff, resonance, overdrive, delay, reverb
+            { "Samples", { 7, 10, 5, 1, 11, 12, 15, 14 } },
+            // macros 1-6, delay, reverb
+            { "Synths", { 110, 111, 112, 113, 114, 115, 116, 117 } },
+            // effects 1-8 of the performance screen
+            { "Performance", { 51, 52, 53, 54, 55, 56, 57, 58 } },
+            // track volumes
+            { "Mixer", { 71, 72, 73, 74, 75, 76, 77, 78 } },
+            NO_BANK, NO_BANK, NO_BANK, NO_BANK,
+        },
         .repeat_delay_ms = 400,
         .repeat_interval_ms = 30,
         .encoders = "m5stack",
@@ -46,6 +60,34 @@ static bool string(const char *text, char *out, size_t size)
     return snprintf(out, size, "%s", text) < (int)size;
 }
 
+// "Name: 7 10 - 1 ..." with a CC number or - for each knob, or nothing.
+static bool bank(char *text, bank_t *out)
+{
+    bank_t b = NO_BANK;
+    if (*text) {
+        char *list = strchr(text, ':');
+        if (!list) {
+            return false;
+        }
+        *list++ = 0;
+        if (!string(text, b.name, sizeof(b.name))) {
+            return false;
+        }
+        int knob = 0;
+        char *rest;
+        for (char *word = strtok_r(list, " \t", &rest); word; word = strtok_r(NULL, " \t", &rest)) {
+            int cc = CC_NONE;
+            // 120 and up aren't controls: "all notes off" and such
+            if (knob == KNOBS || (strcmp(word, "-") && !number(word, 0, 119, &cc))) {
+                return false;
+            }
+            b.cc[knob++] = (int8_t)cc;
+        }
+    }
+    *out = b;
+    return true;
+}
+
 bool config_line(config_t *c, const char *line)
 {
     char copy[256];
@@ -68,6 +110,20 @@ bool config_line(config_t *c, const char *line)
         value[n - 1] = 0;
     }
 
+    if (!strcmp(name, "mode")) {
+        const bool ce = !strcmp(value, "ce");
+        if (!ce && strcmp(value, "cycles")) {
+            return false;
+        }
+        c->ce = ce;
+        return true;
+    }
+    if (!strcmp(name, "ce_channel")) {
+        return number(value, 1, 16, &c->ce_channel);
+    }
+    if (!strncmp(name, "ce_bank", 7) && name[7] >= '1' && name[7] < '1' + BANKS && !name[8]) {
+        return bank(value, &c->ce_banks[name[7] - '1']);
+    }
     if (!strcmp(name, "repeat_delay_ms")) {
         return number(value, 100, 2000, &c->repeat_delay_ms);
     }
@@ -99,19 +155,43 @@ bool config_line(config_t *c, const char *line)
     return false;
 }
 
-bool config_load(config_t *c, const char *path)
+int config_load(config_t *c, const char *path)
 {
     FILE *f = fopen(path, "r");
     if (!f) {
-        return false;
+        return -1;
     }
+    int wrong = 0;
     char line[256];
     for (int n = 1; fgets(line, sizeof(line), f); n++) {
         if (!config_line(c, line)) {
+            wrong++;
             line[strcspn(line, "\r\n")] = 0;
             LOG("%s line %d is wrong, skipped: %s", path, n, line);
         }
     }
     fclose(f);
-    return true;
+    return wrong;
+}
+
+void config_print(const config_t *c, FILE *out)
+{
+    fprintf(out, "mode = %s\nce_channel = %d\n", c->ce ? "ce" : "cycles", c->ce_channel);
+    for (int i = 0; i < BANKS; i++) {
+        const bank_t *b = &c->ce_banks[i];
+        fprintf(out, "ce_bank%d =", i + 1);
+        if (b->name[0] || bank_used(b)) {
+            fprintf(out, " %s:", b->name);
+            for (int k = 0; k < KNOBS; k++) {
+                b->cc[k] == CC_NONE ? fprintf(out, " -") : fprintf(out, " %d", b->cc[k]);
+            }
+        }
+        fprintf(out, "\n");
+    }
+    fprintf(out, "repeat_delay_ms = %d\nrepeat_interval_ms = %d\n", c->repeat_delay_ms,
+            c->repeat_interval_ms);
+    fprintf(out, "midi_device = %s\nencoders = %s\n", c->midi_device, c->encoders);
+    fprintf(out, "i2c_device = %s\ni2c_address = 0x%02x\n", c->i2c_device, c->i2c_address);
+    fprintf(out, "encoder_counts_per_click = %d\nencoder_reverse = %d\nlog_midi = %d\n",
+            c->counts_per_click, c->encoder_reverse, c->log_midi);
 }

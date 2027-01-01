@@ -6,9 +6,11 @@ usage() {
     echo "sudo trackerhead test      type \"test\" on the Tracker"
     echo "sudo trackerhead forget    forget the keyboard and search for a new one"
     echo "sudo trackerhead restart   after a change in /etc/trackerhead.conf"
+    echo "sudo trackerhead password  show the settings page's password, or set it:"
+    echo "sudo trackerhead password NEW"
     exit 1
 }
-[ $# -eq 1 ] || usage
+[ $# -eq 1 ] || [ "$1 $#" = "password 2" ] || usage
 if [ "$(id -u)" != 0 ]; then
     echo "Put sudo in front: sudo trackerhead $1"
     exit 1
@@ -30,6 +32,18 @@ test)
     journalctl -u trackerhead -n 50 -o cat | grep '^test message' | tail -n 1
     ;;
 forget) systemctl kill -s USR2 trackerhead && echo "Now put the keyboard in Bluetooth pairing mode." ;;
+password)
+    if [ $# -eq 2 ]; then
+        printf '%s' "$2" | LC_ALL=C grep -qxE '[!-~]{8,63}' || {
+            echo "Use 8 to 63 letters, numbers or signs, without spaces."
+            exit 1
+        }
+        (umask 077 && printf '%s' "$2" >/etc/trackerhead-password)
+        echo "Changed."
+    fi
+    echo "Settings page:  http://$(hostname).local"
+    echo "Its password:   $(cat /etc/trackerhead-password)"
+    ;;
 restart) exec systemctl restart trackerhead ;;
 *) usage ;;
 esac

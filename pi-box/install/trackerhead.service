@@ -5,6 +5,7 @@ Wants=bluetooth.service
 StartLimitIntervalSec=0
 
 [Service]
+Type=exec
 ExecStart=/usr/local/bin/trackerhead-box
 Restart=always
 RestartSec=1
@@ -15,6 +16,7 @@ ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes
+RuntimeDirectory=trackerhead
 
 [Install]
 WantedBy=multi-user.target

@@ -8,8 +8,8 @@ A separate box next to the Tracker, joined to it by one USB cable. It has a Blue
 keyboard, 8 encoders and wireless access to the SD card. It has no audio or MIDI jacks, so
 there are no sockets to line up with the Tracker's and less strain on them.
 
-The software's first version is written (typing and encoders), but not tried on a real Pi:
-setup steps and what has been tested are in [pi-box/README.md](pi-box/README.md).
+The software is written (typing, encoders, a mode for Tracker CE and CE303, and a settings page
+over Wi-Fi), but not tried on a real Pi: setup steps and what has been tested are in [pi-box/README.md](pi-box/README.md).
 
 This sits alongside the ESP32 plan ([build-phases.md](build-phases.md),
 [hardware.md](hardware.md)) and doesn't replace it. The ESP32 keyboard receiver works and
@@ -107,7 +107,10 @@ Changes are made in the tracker-cycles repo, not here.
   only. [tracker-cycles PR 56](https://github.com/CyopStudio/tracker-cycles/pull/56) also
   reads them from USB, so this box needs that version. The messages stay the same as in
   [firmware-plan.md](firmware-plan.md).
-- **Encoders.** New messages. Proposal, DRAFT and not agreed: channel 16, CC 102-109 for
+- **Tracker CE** needs no changes: in CE mode the box sends the CCs that CE already listens to. CE
+  can't be typed to. CE303 needs a small one, made in the tracker-cycles repo, before the
+  CP303's own knobs take them (CC 110-119, like CE's synths).
+- **Encoders in Tracker Cycles.** New messages. Proposal, DRAFT and not agreed: channel 16, CC 102-109 for
   turns (64 = no change, above = clockwise clicks, below = counter-clockwise), CC 110-117 for
   pushes (127 down, 0 up). The box sends clicks only and the Tracker holds the values. Both
   sides are written to this draft (pi-box/ here, PR 56 there). Once
@@ -134,10 +137,11 @@ Changes are made in the tracker-cycles repo, not here.
    software asks it about 100 times a second. Its chip can make the Pi wait on I2C, which the
    Pi handles badly: see "When something doesn't work" in pi-box/README.md.
 4. Keyboard: pairing, reconnecting, and delay over Bluetooth and USB.
-5. Do Wi-Fi and Bluetooth work well at the same time inside the closed box?
+5. Do Wi-Fi and Bluetooth work well at the same time inside the closed box? They share one
+   radio. Also while the box has its own Wi-Fi on, and does that start on Raspberry Pi OS?
 6. How long does it take from power on to typing?
-7. Switching off: pulling the power can damage the Pi's card. Try a read-only system, or a
-   push on an encoder to shut down.
+7. Switching off: pulling the power can damage the Pi's card. The settings page can switch it off;
+   a read-only system or a push on an encoder are other ideas.
 8. Storage Mode: can the Pi mount, copy and unmount cleanly, and does typing come back after?
 
 ## Later option: ESP32-S31

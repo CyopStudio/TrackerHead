@@ -1,11 +1,12 @@
 // TrackerHead on a Raspberry Pi: a Bluetooth keyboard and eight encoders play
 // the Tracker over its USB cable.
 // Bluetooth service -> Linux keyboard -> keyboard -> key_typing (key_map) -> midi_out
-// encoder unit -> encoders -> midi_out
+// encoder unit -> encoders -> knobs -> midi_out
 // One thread: everything waits in one poll().
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
+#include <stdio.h>
 #include <string.h>
 #include <sys/inotify.h>
 #include <sys/signalfd.h>
@@ -17,15 +18,18 @@
 #include "encoders.h"
 #include "key_typing.h"
 #include "keyboard.h"
+#include "knobs.h"
 #include "log.h"
 #include "midi_out.h"
 
+#define STATUS_PATH "/run/trackerhead/status" // for the settings page
 #define CONFIG_PATH "/etc/trackerhead.conf"
 #define FIND_MS 500 // how often missing hardware is looked for
 #define LIGHT_MS 250
 
 static config_t s_config;
 static typing_t s_typing;
+static knobs_t s_knobs;
 static encoders_t s_encoders;
 static const encoder_driver_t *s_driver;
 static encoder_state_t s_encoder_state;
@@ -60,19 +64,30 @@ static void send_key(key_cc_t msg)
     midi_out_cc(TYPING_CHANNEL, msg.cc, msg.value);
 }
 
-static void send_encoder(uint8_t cc, uint8_t value)
+static void on_turn(int knob, int clicks, uint32_t now)
 {
-    midi_out_cc(ENCODER_CHANNEL, cc, value);
+    knobs_turn(&s_knobs, knob, clicks, now);
+}
+
+static void on_push(int knob, bool down)
+{
+    knobs_push(&s_knobs, knob, down);
 }
 
 static void on_keys(const hid_keys_t *keys)
 {
-    typing_keys(&s_typing, keys, now_ms());
+    if (!s_config.ce) { // CE takes the typing messages for something else
+        typing_keys(&s_typing, keys, now_ms());
+    }
 }
 
 // Types "test" without a keyboard, to check the cable.
 static void send_test(void)
 {
+    if (s_config.ce) {
+        LOG("test message: not in CE mode, CE can't be typed to");
+        return;
+    }
     LOG("test message%s", midi_out_connected() ? "" : ", but there is no Tracker");
     for (const char *c = "test"; *c; c++) {
         send_key((key_cc_t) { CC_CHAR, (uint8_t)*c });
@@ -80,13 +95,13 @@ static void send_test(void)
 }
 
 // Red: no Tracker. Blinking blue: searching for a keyboard. Blue: the keyboard
-// isn't here. Green: ready. Off: the program isn't running.
+// isn't here. Green: ready, which in CE mode doesn't take a keyboard. Off: the program isn't running.
 static uint32_t light_colour(uint32_t now)
 {
     if (!midi_out_connected()) {
         return 0x200000;
     }
-    if (keyboard_connected()) {
+    if (s_config.ce || keyboard_connected()) {
         return 0x001000;
     }
     return bluetooth_status() == BLUETOOTH_SEARCHING && now / LIGHT_MS % 2 ? 0 : 0x000020;
@@ -95,7 +110,7 @@ static uint32_t light_colour(uint32_t now)
 static void run_encoders(uint32_t now)
 {
     static uint32_t find_at, poll_at;
-    static uint32_t light;
+    static uint32_t lights[LIGHTS];
     if (!s_driver) {
         return;
     }
@@ -105,9 +120,10 @@ static void run_encoders(uint32_t now)
         }
         s_encoders_open = true;
         poll_at = now;
-        light = UINT32_MAX;
+        memset(lights, 0xFF, sizeof(lights)); // no colour: all are set
         memset(&s_encoder_state, 0, sizeof(s_encoder_state));
-        encoders_init(&s_encoders, send_encoder, s_config.counts_per_click, s_config.encoder_reverse);
+        encoders_init(&s_encoders, on_turn, on_push, s_config.counts_per_click,
+                      s_config.encoder_reverse);
     }
     if (!due(now, &poll_at, ENCODER_POLL_MS)) {
         return;
@@ -121,9 +137,36 @@ static void run_encoders(uint32_t now)
         return;
     }
     encoders_update(&s_encoders, &s_encoder_state, now);
-    const uint32_t colour = light_colour(now);
-    if (s_driver->light && colour != light && s_driver->light(colour)) {
-        light = colour;
+    // One light per reading, so that the knobs never wait for all nine.
+    for (int i = 0; s_driver->light && i < LIGHTS; i++) {
+        const uint32_t colour = i == STATUS_LIGHT ? light_colour(now) : knobs_light(&s_knobs, i);
+        if (colour != lights[i]) {
+            if (s_driver->light(i, colour)) {
+                lights[i] = colour;
+            }
+            break;
+        }
+    }
+}
+
+static void write_status(void)
+{
+    static const char *const kKeyboard[] = { "off", "searching", "waiting", "connected" };
+    static char last[256];
+    char text[256];
+    snprintf(text, sizeof(text), "mode = %s\ntracker = %d\nkeyboard = %s\nencoders = %d\nbank = %d\n",
+             s_config.ce ? "ce" : "cycles", midi_out_connected(),
+             keyboard_connected() ? "connected" : kKeyboard[bluetooth_status()], s_encoders_open,
+             s_knobs.bank + 1);
+    if (!strcmp(text, last)) {
+        return;
+    }
+    strcpy(last, text);
+    FILE *f = fopen(STATUS_PATH ".new", "w");
+    if (f) {
+        fputs(text, f);
+        fclose(f);
+        rename(STATUS_PATH ".new", STATUS_PATH);
     }
 }
 
@@ -155,10 +198,20 @@ static int open_signals(void)
 
 int main(int argc, char **argv)
 {
-    const char *path = argc > 1 ? argv[1] : CONFIG_PATH;
     config_defaults(&s_config);
+    if (argc == 2 && !strcmp(argv[1], "--version")) {
+        puts(BOX_VERSION);
+        return 0;
+    }
+    if (argc == 3 && !strcmp(argv[1], "--settings")) {
+        // For the settings page: prints them all, fails if the file has a mistake.
+        const int wrong = config_load(&s_config, argv[2]);
+        config_print(&s_config, stdout);
+        return wrong > 0;
+    }
+    const char *path = argc > 1 ? argv[1] : CONFIG_PATH;
     LOG("TrackerHead box %s", BOX_VERSION);
-    if (!config_load(&s_config, path)) {
+    if (config_load(&s_config, path) < 0) {
         LOG("no %s, using the defaults", path);
     }
     const int signals = open_signals();
@@ -174,12 +227,13 @@ int main(int argc, char **argv)
                 (uint32_t)s_config.repeat_interval_ms);
     s_typing.num_changed = keyboard_num_light;
     keyboard_init(on_keys);
+    knobs_init(&s_knobs, midi_out_cc, s_config.ce, s_config.ce_channel, s_config.ce_banks);
     s_driver = encoders_driver(s_config.encoders);
     uint32_t midi_at = now_ms(), scan_at = midi_at;
 
     for (bool stop = false; !stop;) {
         const uint32_t now = now_ms();
-        if (!midi_out_connected() && due(now, &midi_at, FIND_MS) && midi_out_find()) {
+        if (!midi_out_connected() && due(now, &midi_at, FIND_MS) && midi_out_find() && !s_config.ce) {
             // Ctrl may have gone up or down while nobody was listening.
             send_key((key_cc_t) { CC_MODIFIERS, s_typing.sent_modifiers });
         }
@@ -188,6 +242,7 @@ int main(int argc, char **argv)
         }
         run_encoders(now);
         int wait = (int)bluetooth_run(now);
+        write_status();
         const uint32_t repeat = typing_poll(&s_typing, now);
         if (repeat != TYPING_IDLE) {
             sooner(&wait, now, now + repeat);
@@ -230,7 +285,9 @@ int main(int argc, char **argv)
     if (s_encoders_open) {
         encoders_lost(&s_encoders);
         if (s_driver->light) {
-            s_driver->light(0);
+            for (int i = 0; i < LIGHTS; i++) {
+                s_driver->light(i, 0);
+            }
         }
         s_driver->close();
     }
