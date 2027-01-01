@@ -48,3 +48,5 @@
 18. UNVERIFIED: the MIDI in merge (Phase 3). The H11L1 input circuit has not been built.
    Check that it receives cleanly at 3.3 V, with Type A and Type B gear (A/B switch), and that a MIDI clock stays steady at the
    Tracker while typing fast and while a key repeats.
+19. UNVERIFIED: everything about the Raspberry Pi box. Its own list is in
+   [pi-box.md](pi-box.md), "To test".

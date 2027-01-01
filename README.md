@@ -15,6 +15,10 @@ plugs into the Tracker's MIDI in. It works with
 firmware for the original Tracker. It has been tested with one keyboard so far, the
 Redragon Pollux Pro.
 
+**Next prototype:** a separate box built around a Raspberry Pi Zero 2 W, joined to the Tracker
+by one USB cable, with 8 encoders on top. It is a plan so far, not built: see
+[pi-box.md](pi-box.md).
+
 **Planned for the full box:**
 
 - 8 encoders
@@ -44,6 +48,7 @@ resistors.
 ## Design notes
 
 - [Build phases](build-phases.md)
+- [Pi box, the new first prototype](pi-box.md)
 - [Firmware plan and MIDI messages](firmware-plan.md)
 - [Hardware and wiring](hardware.md)
 - [Circuit board plan](pcb.md)
