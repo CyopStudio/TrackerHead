@@ -115,7 +115,9 @@ comes back by itself after that. Only Bluetooth **LE MIDI** ones work, which nea
 Notes, CCs, bends and clock go to the Tracker as they are:
 
 - **Tracker CE** takes notes and CCs. Set Config, MIDI, notes in and CC in to USB.
-- **Tracker Cycles** takes only CCs: it has no MIDI notes in.
+- **Tracker Cycles** writes notes into the code: with the cursor inside the `"..."` of `n`, `note` or `up`, each
+  key adds its name (`c5 e5 g5`), and keys held together a chord (`[c5, e5, g5]`). Elsewhere notes do nothing. CCs
+  need Config, MIDI, CC in on USB.
 - CC 20-22 and 102-117 on channel 16 are the box's own (typing and knobs), so the box drops those
   from a controller, except in CE mode.
 
