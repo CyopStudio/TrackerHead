@@ -8,8 +8,8 @@ A separate box next to the Tracker, joined to it by one USB cable. It has a Blue
 keyboard, 8 encoders and wireless access to the SD card. It has no audio or MIDI jacks, so
 there are no sockets to line up with the Tracker's and less strain on them.
 
-The software is written (typing, encoders, modes for CE303 / Polix 303 and for Tracker CE, and a settings page
-over Wi-Fi), but not tried on a real Pi: setup steps and what has been tested are in [pi-box/README.md](pi-box/README.md).
+The software is written (typing, encoders, Bluetooth MIDI controllers, modes for CE303 / Polix 303 and for Tracker CE, a
+settings page over Wi-Fi, and a section in Tracker Cycles' Config menu), but not tried on a real Pi: setup steps and what has been tested are in [pi-box/README.md](pi-box/README.md).
 
 This sits alongside the ESP32 plan ([build-phases.md](build-phases.md),
 [hardware.md](hardware.md)) and doesn't replace it. The ESP32 keyboard receiver works and
@@ -141,8 +141,9 @@ Changes are made in the tracker-cycles repo, not here.
 5. Do Wi-Fi and Bluetooth work well at the same time inside the closed box? They share one
    radio. Also while the box has its own Wi-Fi on, and does that start on Raspberry Pi OS?
 6. How long does it take from power on to typing?
-7. Switching off: pulling the power can damage the Pi's card. The settings page can switch it off;
-   a read-only system or a push on an encoder are other ideas.
+7. Pulling the power: from box software 0.4.0 the Pi's card is read-only, so that should be safe. Does
+   it start that way on Raspberry Pi OS, and are settings, pairings and updates still there after
+   pulling the plug?
 8. Storage Mode: can the Pi mount, copy and unmount cleanly, and does typing come back after?
 
 ## Later option: ESP32-S31

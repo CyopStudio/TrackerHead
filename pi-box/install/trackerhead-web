@@ -30,6 +30,8 @@ CONF = ROOT + "/etc/trackerhead.conf"
 PASSWORD = ROOT + "/etc/trackerhead-password"
 NETWORK = ROOT + "/run/trackerhead/network"  # for the Tracker's menu
 STATUS = ROOT + "/run/trackerhead/status"
+SAVED = ROOT + "/run/trackerhead-save"  # from trackerhead-save
+CARD = ROOT + "/media/root-ro"          # there only while the card is protected
 WORK = ROOT + "/var/lib/trackerhead"
 
 MAX_SETTINGS = 64 * 1024
@@ -382,6 +384,15 @@ def update(data):
 
 # ---------------------------------------------------------------- the page
 
+def card():
+    """Whether the power can be pulled: protect.sh says the same."""
+    active = any(line.startswith("overlayroot / ") for line in read("/proc/mounts").splitlines())
+    conf = read((CARD if active else ROOT) + "/etc/overlayroot.local.conf")
+    saved = read(SAVED).strip()
+    return {"active": active, "wanted": '\noverlayroot="tmpfs' in "\n" + conf,
+            "problem": saved if active and saved != "ok" else ""}
+
+
 def state():
     device = dict(s_wifi.now)
     return {
@@ -389,6 +400,7 @@ def state():
         "status": pairs(read(STATUS)),
         "settings": settings(),
         "wifi": {**device, "message": s_wifi.message, "seen": s_wifi.seen},
+        "card": card(),
         "update": read(WORK + "/update-result").strip(),
     }
 
@@ -398,6 +410,16 @@ def do_action(what):
         run("systemctl", "kill", "-s", "USR2", "trackerhead")
     elif what == "test":
         run("systemctl", "kill", "-s", "USR1", "trackerhead")
+    elif what == "add-controller":
+        run("systemctl", "kill", "-s", "RTMIN+1", "trackerhead")
+    elif what == "forget-controllers":
+        run("systemctl", "kill", "-s", "RTMIN+2", "trackerhead")
+    elif what == "protect":
+        # Not from here: this program can't write to the system.
+        run("systemd-run", "--wait", "--pipe", "--quiet", "--collect", "/bin/sh",
+            LIB + "/protect.sh", "on", timeout=600)
+    elif what == "restart":
+        threading.Timer(1, lambda: subprocess.run(["systemctl", "reboot"], check=False)).start()
     elif what == "shutdown":
         threading.Timer(1, lambda: subprocess.run(["systemctl", "poweroff"], check=False)).start()
     else:

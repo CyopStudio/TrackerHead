@@ -1,12 +1,12 @@
 # Box software for the Raspberry Pi Zero 2 W
 
-For Tracker Cycles: a Bluetooth keyboard types into the Tracker, and eight encoders turn
+Bluetooth MIDI controllers play the Tracker. For Tracker Cycles: a Bluetooth keyboard types into the Tracker, and eight encoders turn
 numbers in the code. For CE303, Polix 303 and Tracker CE: the encoders turn
 their settings. All over one USB
 cable. It starts by itself when the Pi gets power, and has a web page for its settings. The plan for the box,
 its parts and wiring is in [../pi-box.md](../pi-box.md).
 
-**Status (2027-01-01): not tried on any real hardware yet**, see "What has been tested".
+**Status (2027-01-02): not tried on any real hardware yet**, see "What has been tested".
 
 ## What you need
 
@@ -61,6 +61,9 @@ its parts and wiring is in [../pi-box.md](../pi-box.md).
 
        sudo reboot
 
+   That restart also protects the card, so that the box can simply be unplugged (see
+   "Unplugging it"). For this the installer gets one small package from the internet.
+
 That was the last time the card has to come out. Everything else is on the settings page.
 
 ## 4. Use it
@@ -78,11 +81,11 @@ It asks for a name (anything) and the password from the installation. On the pag
 - what is connected
 - what is on the Tracker, and for Tracker CE: the MIDI channel and what each knob does
 - another keyboard, key repeat, the direction of the knobs
+- Bluetooth MIDI controllers: add one, forget all
 - the Wi-Fi network
 - **updates**: choose the new zip and it is installed. If the new version doesn't run, the
   box goes back to the one before.
-- **switching off**, which is what to do before you pull the power. Pulling the plug while it
-  runs can damage the files on the card.
+- whether the card is protected, restarting and switching off
 
 The page isn't encrypted, so use it on your own network and not on a public one.
 
@@ -92,6 +95,50 @@ http://10.42.0.1 (your phone may warn that there is no internet: stay connected)
 setting up, such as choosing another network. It goes off after ten minutes without the page
 open, because the Pi has a single radio for Wi-Fi and Bluetooth and the keyboard needs it. To
 get it back, restart the box.
+
+Wi-Fi can also be switched off and on in the Tracker's menu (below). **To get it back without the
+Tracker:** push any knob, hold it, and give the box its power. Let go when all the lights
+flash white.
+
+### From the Tracker: Config, TrackerHead
+
+With Tracker Cycles on the Original Tracker (not yet in a release), its Config menu has a section
+**TrackerHead**: what is connected, pairing another keyboard, adding MIDI controllers, Wi-Fi
+on or off, and switching the box off. The keyboard and the knobs work without Wi-Fi.
+
+### Bluetooth MIDI controllers
+
+Up to three can be connected at the same time as the keyboard. Put the controller in pairing mode,
+then choose **Add a controller** on the page, or **Pair a controller** in the Tracker's menu. It
+comes back by itself after that. Only Bluetooth **LE MIDI** ones work, which nearly all are.
+
+Notes, CCs, bends and clock go to the Tracker as they are:
+
+- **Tracker CE** takes notes and CCs. Set Config, MIDI, notes in and CC in to USB.
+- **Tracker Cycles** takes only CCs: it has no MIDI notes in.
+- CC 20-22 and 102-117 on channel 16 are the box's own (typing and knobs), so the box drops those
+  from a controller, except in CE mode.
+
+### Unplugging it
+
+With the card protected you can pull the power at any time, and everything starts again together
+when it comes back. The card is read-only then. Whatever the system writes goes to memory and is
+forgotten. Only these are put on the card, within about five seconds of a change:
+
+- the settings, and the page's password
+- paired keyboards and controllers
+- Wi-Fi networks
+- updates, once the new version has proved that it runs
+
+So **wait ten seconds after a change or a pairing**, and during an update until the page says it's
+done. Cutting the power earlier only loses that change.
+
+For any other change to the system, such as its own updates: `sudo trackerhead protect off`,
+`sudo reboot`, make the change, `sudo trackerhead protect on`, `sudo reboot`. In between, and
+if the page says that the card isn't protected, switch the box off before you pull the power.
+
+If the box ever doesn't start with the card protected: put the card in a PC, open `cmdline.txt` on the
+bootfs drive, and add a space and `overlayroot=disabled` at the end of its only line.
 
 ### The lights
 
@@ -151,11 +198,13 @@ Over SSH:
 | `sudo trackerhead test` | types "test" on the Tracker, without a keyboard |
 | `sudo trackerhead forget` | forgets the keyboard and searches for a new one |
 | `sudo trackerhead password` | shows the settings page's password. Put a new one behind it to change it |
+| `sudo trackerhead protect` | whether the card is protected. With `on` or `off` behind it, changes that from the next restart |
 | `sudo trackerhead log` | follows the messages |
 
 The settings are in `/etc/trackerhead.conf` (`sudo nano /etc/trackerhead.conf`, then
 `sudo trackerhead restart`). `log_midi = 1`, to see every message that is sent, is only there.
-To see what the settings page does: `journalctl -u trackerhead-web`.
+To see what the settings page does: `sudo journalctl -u trackerhead-web`. With a protected card
+the messages start again with each start.
 
 - **The knobs jump or miss steps:** the Pi's I2C has a known fault with chips that make it
   wait, as the encoder unit's may. Each change is read twice because of that. If it still
@@ -180,18 +229,25 @@ from CE's source (`handleUSBControlChange` in mtMidi.cpp, `getControlChangeDelta
 fIinstrEdit.cpp). CC 102-117 mean something else in each mode, so the box is always in one of
 them, and types only in Tracker Cycles mode.
 
+The Tracker's menu talks to the box in SysEx, both ways on the same cable. The messages are in
+`src/tracker_link.h` and in tracker-cycles (docs/tidal_box.md): change both or neither.
+
 ## Code
 
 The box program is in C, with one thread. The settings page is a separate program in Python, so
 that it never holds up typing. Nothing beyond what Raspberry Pi OS Lite has.
 
 - `bluetooth`, `bluetooth_pick` pairs and reconnects, by asking Linux's Bluetooth service
+- `controllers`, `ble_midi` keep the MIDI controllers connected and pass on what they play
 - `keyboard`, `evdev_keys` reads the keys from Linux and keeps them from its login screen
 - `encoders` turns totals into clicks and pushes
 - `knobs` turns those into messages, for Tracker Cycles or for CE
 - `encoder_m5stack` the only file that knows the M5Stack unit. For other encoders write
   another `encoder_driver_t` (encoder_driver.h) and add it to `encoders_driver()`.
 - `midi_out` finds the Tracker and sends
+- `tracker_link` the talk with the Tracker's menu
+- `install/protect.sh` makes the card read-only, with the system's own overlayroot (what
+  raspi-config uses too). `install/trackerhead-save` puts what must stay on it: its list of files is at the top
 - `install/trackerhead-web`, `install/page.html` the settings page, updates and the box's own Wi-Fi
 - `install/` also has the rest of what goes on the card next to the program
 
@@ -219,6 +275,18 @@ And for 0.2.0, the settings page, in the same emulated computer:
   without a network, a pretend phone joined, got an address and opened the page. From there,
   a network with a wrong password (the box came back with its own) and with the right one
 - CE mode chosen on the page: nothing typed is sent, also after a restart
+
+And for 0.4.0, on 2027-01-02:
+
+- the protected card: it starts read-only, a pairing, the settings and an update from the page are still there
+  after the power was cut. In 19 more cuts while settings and pairings kept changing (one of them in the middle of
+  writing), the card's file system was whole and every file was the old or the new one. A real card that loses
+  power while it writes may behave worse than the emulated one
+- a pretend Bluetooth MIDI controller next to the pretend keyboard: added, playing while the keyboard
+  types, its held note let go when it disappears, back by itself
+- the questions and answers of the Tracker's menu, as SysEx over the pretend USB port, and both
+  sides' code against each other on a PC. Wi-Fi on and off and switching off from the menu, and
+  holding a knob at the start, only on a PC
 
 The encoder code has only been tested on a PC, against a copy of the unit's behaviour
 written from [M5Stack's firmware source](https://github.com/m5stack/M5Unit-8Encoder-Internal-FW).

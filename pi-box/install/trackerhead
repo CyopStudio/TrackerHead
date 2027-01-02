@@ -8,9 +8,11 @@ usage() {
     echo "sudo trackerhead restart   after a change in /etc/trackerhead.conf"
     echo "sudo trackerhead password  show the settings page's password, or set it:"
     echo "sudo trackerhead password NEW"
+    echo "sudo trackerhead protect   is the card protected against power cuts?"
+    echo "sudo trackerhead protect on     (or off, for other changes to the system)"
     exit 1
 }
-[ $# -eq 1 ] || [ "$1 $#" = "password 2" ] || usage
+[ $# -eq 1 ] || [ "$1 $#" = "password 2" ] || [ "$1 $#" = "protect 2" ] || usage
 if [ "$(id -u)" != 0 ]; then
     echo "Put sudo in front: sudo trackerhead $1"
     exit 1
@@ -44,6 +46,7 @@ password)
     echo "Settings page:  http://$(hostname).local"
     echo "Its password:   $(cat /etc/trackerhead-password)"
     ;;
+protect) exec sh /usr/local/lib/trackerhead/protect.sh "${2:-state}" ;;
 restart) exec systemctl restart trackerhead ;;
 *) usage ;;
 esac

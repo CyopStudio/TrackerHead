@@ -3,7 +3,9 @@
 #include <string.h>
 
 #include "bluetooth_pick.h"
+#include "ble_midi.h"
 #include "config.h"
+#include "controllers.h"
 #include "encoder_m5stack.h"
 #include "encoders.h"
 #include "evdev_keys.h"
@@ -427,6 +429,8 @@ static void test_link(void)
     EXPECT(FEED("\xF0\x7DTH\x02\x01\x01\xF7") == LINK_WIFI_ON);
     EXPECT(FEED("\xF0\x7DTH\x02\x02\x01\xF7") == LINK_PAIR);
     EXPECT(FEED("\xF0\x7DTH\x02\x03\x01\xF7") == LINK_POWER_OFF);
+    EXPECT(FEED("\xF0\x7DTH\x02\x04\x01\xF7") == LINK_ADD_CONTROLLER);
+    EXPECT(FEED("\xF0\x7DTH\x02\x04\x00\xF7") == LINK_FORGET_CONTROLLERS);
     // cut, mixed with notes, too long, someone else's, unknown
     EXPECT(FEED("\xF0\x7DTH\x02\x03\x90\x01\xF7") == LINK_NOTHING);
     EXPECT(FEED("\x7DTH\x01\xF7") == LINK_NOTHING);
@@ -437,11 +441,11 @@ static void test_link(void)
     EXPECT(FEED("\xF0\x7D\xF0\x7DTH\x01\xF7") == LINK_ASK);
 
     uint8_t out[LINK_ANSWER_MAX];
-    const char want[] = "\xF0\x7DTH\x41\x01" "1.0\0on\0Caf??\0\xF7";
-    EXPECT(link_answer(out, true, "1.0", "on", "Caf\xC3\xA9") == sizeof(want) - 1);
+    const char want[] = "\xF0\x7DTH\x41\x01" "1.0\0on\0Caf??\0none\0\xF7";
+    EXPECT(link_answer(out, true, "1.0", "on", "Caf\xC3\xA9", "none") == sizeof(want) - 1);
     EXPECT(!memcmp(out, want, sizeof(want) - 1));
     const char *all = "123456789012345678901234567890";
-    EXPECT(link_answer(out, false, all, all, all) == 6 + 3 * 24 + 1);
+    EXPECT(link_answer(out, false, all, all, all, all) == 6 + 4 * 24 + 1);
 }
 
 static void test_pick(void)
@@ -468,8 +472,116 @@ static void test_pick(void)
     EXPECT(!bt_pick_keyboard(&o));
 }
 
+static uint8_t s_midi[256];
+static size_t s_midi_size;
+
+static void take(const uint8_t *m, size_t size)
+{
+    EXPECT(s_midi_size + size <= sizeof(s_midi));
+    memcpy(s_midi + s_midi_size, m, size);
+    s_midi_size += size;
+}
+
+static void take_ble(void *user, const uint8_t *m, size_t size)
+{
+    (void)user;
+    take(m, size);
+}
+
+static bool took(const char *bytes, size_t size)
+{
+    const bool same = s_midi_size == size && !memcmp(s_midi, bytes, size);
+    s_midi_size = 0;
+    return same;
+}
+#define TOOK(text) took(text, sizeof(text) - 1)
+#define PACKET(text) ble_midi_packet((const uint8_t *)text, sizeof(text) - 1, take_ble, NULL)
+
+static void test_ble_midi(void)
+{
+    PACKET("\x80\x81\x90\x40\x7F"); // one note
+    EXPECT(TOOK("\x90\x40\x7F"));
+    // running status without and with a time, program change, two messages
+    PACKET("\x80\x81\x90\x40\x7F\x41\x7E\x82\x42\x7D\x83\xC1\x05\x84\xB0\x01\x02");
+    EXPECT(TOOK("\x90\x40\x7F\x90\x41\x7E\x90\x42\x7D\xC1\x05\xB0\x01\x02"));
+    PACKET("\x80\x81\x90\x40\x7F\x82\xF8\x83\x41\x01"); // clock doesn't end running status
+    EXPECT(TOOK("\x90\x40\x7F\xF8\x90\x41\x01"));
+    // SysEx over two packets, with a clock inside, then a note
+    PACKET("\x80\x81\xF0\x7E\x01\x02\x82\xF8");
+    PACKET("\x80\x03\x04\x83\xF7\x84\x80\x40\x00");
+    EXPECT(TOOK("\xF8\x80\x40\x00"));
+    PACKET("\x80\x81\xF2\x01\x02\x82\xE0\x00\x40"); // song position is dropped
+    EXPECT(TOOK("\xE0\x00\x40"));
+    // cut and broken ones
+    PACKET("\x80");
+    PACKET("\x80\x81");
+    PACKET("\x80\x81\x90\x40");
+    PACKET("\x80\x81\x90\x40\x91\x40\x01");
+    PACKET("\x01\x81\x90\x40\x7F");
+    PACKET("\x80\x40\x41\x42");
+    EXPECT(TOOK(""));
+}
+
+static void play(const char *m, size_t size)
+{
+    controllers_message(1, (const uint8_t *)m, size);
+}
+#define PLAY(text) play(text, sizeof(text) - 1)
+
+static void test_controllers(void)
+{
+    controllers_init(take, true);
+    PLAY("\xBF\x14\x41"); // could type
+    PLAY("\xBF\x66\x41"); // could turn a knob
+    PLAY("\xFE");
+    EXPECT(TOOK(""));
+    PLAY("\xBF\x17\x41");
+    PLAY("\xB0\x14\x41");
+    PLAY("\xF8");
+    EXPECT(TOOK("\xBF\x17\x41\xB0\x14\x41\xF8"));
+    PLAY("\x92\x40\x7F");
+    PLAY("\x92\x41\x7F");
+    PLAY("\x92\x41\x00");
+    PLAY("\x93\x7F\x01");
+    PLAY("\xB3\x40\x7F");
+    s_midi_size = 0;
+    controllers_release(1); // what is down when it goes
+    EXPECT(TOOK("\x82\x40\x00\x83\x7F\x00\xB3\x40\x00"));
+    controllers_release(1);
+    EXPECT(TOOK(""));
+    controllers_init(take, false); // CE has no typing
+    PLAY("\xBF\x14\x41");
+    EXPECT(TOOK("\xBF\x14\x41"));
+    char text[16];
+    controllers_text(text, sizeof(text));
+    EXPECT(!strcmp(text, "none"));
+}
+
+static void test_pick_controller(void)
+{
+    static bt_objects_t o = {
+        .devices = {
+            { .path = "/a/kb", .appearance = 0x03C1, .hid = true, .midi = true, .rssi = -10 },
+            { .path = "/a/dev_1", .midi = true, .rssi = -60 },
+            { .path = "/a/dev_12", .midi = true, .hid = true, .rssi = -40 },
+        },
+        .count = 3,
+        .midi = { "/a/dev_12/service1/char2" },
+        .midi_count = 1,
+    };
+    EXPECT(!strcmp(bt_pick_controller(&o)->path, "/a/dev_12"));
+    o.devices[2].trusted = true;
+    EXPECT(bt_known_controller(&o.devices[2]) && !bt_known_controller(&o.devices[1]));
+    EXPECT(!strcmp(bt_pick_controller(&o)->path, "/a/dev_1"));
+    EXPECT(!strcmp(bt_pick_keyboard(&o)->path, "/a/kb"));
+    EXPECT(bt_midi_path(&o, &o.devices[2]) && !bt_midi_path(&o, &o.devices[1]));
+}
+
 int main(void)
 {
+    test_ble_midi();
+    test_controllers();
+    test_pick_controller();
     test_keys();
     test_encoders();
     test_ce();

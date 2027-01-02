@@ -5,6 +5,7 @@
 #include <systemd/sd-bus.h>
 
 #include "bluetooth_pick.h"
+#include "controllers.h"
 #include "log.h"
 
 #define BLUEZ "org.bluez"
@@ -13,6 +14,10 @@
 #define AGENT_PATH "/trackerhead/agent"
 #define LOOK_MS 1000        // how often the service is asked for its devices
 #define RECONNECT_MS 15000  // it reconnects by itself as a rule; this is the spare
+#define ADD_MS 120000       // for how long a new controller is searched
+// With a controller playing, a keyboard isn't searched for ever: that takes air
+// time from the controller.
+#define KEYBOARD_SEARCH_MS 180000
 #define PAIR_TIMEOUT_US (60 * 1000000ull)
 
 static sd_bus *s_bus;
@@ -23,7 +28,12 @@ static bool s_searching;
 static uint32_t s_searching_since;
 static bool s_busy; // pairing or connecting
 static bool s_pairing;
-static bool s_forget;
+static bool s_forget, s_forget_controllers;
+static bool s_keyboard; // wanted
+static uint32_t s_keyboard_until;
+static bool s_add, s_adding;
+static uint32_t s_add_until;
+static bool s_pairing_controller;
 static uint32_t s_connect_at;
 static uint32_t s_now;
 static char s_adapter[BT_PATH_MAX];
@@ -34,9 +44,30 @@ bluetooth_status_t bluetooth_status(void)
     return s_status;
 }
 
+void bluetooth_init(bool keyboard)
+{
+    s_keyboard = keyboard;
+}
+
 void bluetooth_forget(void)
 {
     s_forget = true;
+}
+
+void bluetooth_add_controller(void)
+{
+    s_add = true;
+}
+
+bool bluetooth_adding(void)
+{
+    return s_add || s_adding;
+}
+
+void bluetooth_forget_controllers(void)
+{
+    s_forget_controllers = true;
+    s_add = s_adding = false;
 }
 
 static bool after(uint32_t now, uint32_t at)
@@ -88,7 +119,7 @@ static int connected(sd_bus_message *m, void *data, sd_bus_error *err)
     s_connect_at = s_now + RECONNECT_MS;
     // A keyboard that sleeps or is off ends here too, so nothing is logged.
     if (!sd_bus_message_is_method_error(m, NULL)) {
-        LOG("bluetooth: keyboard connected");
+        LOG("bluetooth: connected");
     }
     return 0;
 }
@@ -113,12 +144,24 @@ static int paired(sd_bus_message *m, void *data, sd_bus_error *err)
     (void)err;
     s_busy = s_pairing = false;
     if (sd_bus_message_is_method_error(m, NULL)) {
+        if (s_pairing_controller &&
+            strstr(sd_bus_message_get_error(m)->name, "AuthenticationFailed")) {
+            // Some can't pair at all. Trusted is enough to be kept.
+            LOG("bluetooth: it doesn't pair, so it's used without");
+            s_adding = false;
+            set_true(s_pair_path, DEVICE, "Trusted");
+            return 0; // controllers.c connects it
+        }
         LOG("bluetooth: pairing failed: %s. Searching again", error_text(m));
         remove_device(s_pair_path); // starts clean the next time
         return 0;
     }
     LOG("bluetooth: paired");
     set_true(s_pair_path, DEVICE, "Trusted"); // may connect by itself from now on
+    if (s_pairing_controller) {
+        s_adding = false;
+        return 0;
+    }
     call_slow(s_pair_path, "Connect", connected);
     return 0;
 }
@@ -179,7 +222,7 @@ static void register_agent(void)
 static void search(void)
 {
     if (!s_searching) {
-        LOG("bluetooth: searching, put the keyboard in Bluetooth pairing mode");
+        LOG("bluetooth: searching, put the %s in Bluetooth pairing mode", s_adding ? "controller" : "keyboard");
         call(s_adapter, ADAPTER, "StartDiscovery", "search");
         s_searching = true;
         s_searching_since = s_now;
@@ -192,6 +235,30 @@ static void stop_search(void)
         call(s_adapter, ADAPTER, "StopDiscovery", "stop searching");
         s_searching = false;
     }
+}
+
+static void pair(const bt_device_t *d, bool controller)
+{
+    LOG("bluetooth: pairing with %s (%s, signal %d)", d->name, d->path, d->rssi);
+    stop_search();
+    snprintf(s_pair_path, sizeof(s_pair_path), "%s", d->path);
+    s_pairing_controller = controller;
+    s_pairing = call_slow(d->path, "Pair", paired);
+}
+
+static void forget_all(const bt_objects_t *o, bool (*which)(const bt_device_t *))
+{
+    for (int i = 0; i < o->count; i++) {
+        if (which(&o->devices[i])) {
+            LOG("bluetooth: forgetting %s", o->devices[i].name);
+            remove_device(o->devices[i].path);
+        }
+    }
+}
+
+static bool is_paired_keyboard(const bt_device_t *d)
+{
+    return d->paired && bt_is_keyboard(d);
 }
 
 static void act(const bt_objects_t *o)
@@ -210,46 +277,70 @@ static void act(const bt_objects_t *o)
     if (!s_agent) {
         register_agent();
     }
+    if (s_forget_controllers) {
+        s_forget_controllers = false;
+        forget_all(o, bt_known_controller);
+        return;
+    }
+    if (!s_pairing) { // two at a time is too much for some adapters
+        controllers_look(s_bus, o, s_now);
+    }
+    if (s_add) {
+        s_add = false;
+        s_adding = controllers_known() < CONTROLLERS_MAX;
+        s_add_until = s_now + ADD_MS;
+        if (!s_adding) {
+            LOG("bluetooth: there are %d controllers, no more fit", CONTROLLERS_MAX);
+        }
+    }
+    if (s_adding && after(s_now, s_add_until)) {
+        LOG("bluetooth: no new controller found");
+        s_adding = false;
+    }
     if (s_busy) {
         return;
     }
     if (s_forget) {
         s_forget = false;
-        for (int i = 0; i < o->count; i++) {
-            if (o->devices[i].paired && bt_is_keyboard(&o->devices[i])) {
-                LOG("bluetooth: forgetting %s", o->devices[i].name);
-                remove_device(o->devices[i].path);
-            }
-        }
+        s_keyboard_until = s_now + KEYBOARD_SEARCH_MS;
+        forget_all(o, is_paired_keyboard);
         return;
     }
     const bt_device_t *mine = bt_paired_keyboard(o);
     if (mine) {
-        stop_search();
         if (!mine->trusted) {
             set_true(mine->path, DEVICE, "Trusted");
         }
         s_status = mine->connected ? BLUETOOTH_CONNECTED : BLUETOOTH_WAITING;
         if (mine->connected) {
             s_connect_at = s_now + RECONNECT_MS;
-        } else if (after(s_now, s_connect_at)) {
+        } else if (after(s_now, s_connect_at) && !s_adding) {
             call_slow(mine->path, "Connect", connected);
         }
+    } else {
+        s_connect_at = s_now;
+        s_status = !s_keyboard || (controllers_connected() && after(s_now, s_keyboard_until))
+                       ? BLUETOOTH_NO_KEYBOARD
+                       : BLUETOOTH_SEARCHING;
+    }
+    if (s_status != BLUETOOTH_SEARCHING && !s_adding) {
+        stop_search();
         return;
     }
-    s_status = BLUETOOTH_SEARCHING;
-    s_connect_at = s_now;
     if (s_searching && !o->discovering && after(s_now, s_searching_since + 5000)) {
         s_searching = false; // the service has stopped it
     }
     search();
-    const bt_device_t *found = bt_pick_keyboard(o);
     // A little patience, so that the best of several is taken.
-    if (found && after(s_now, s_searching_since + 2000)) {
-        LOG("bluetooth: pairing with %s (%s, signal %d)", found->name, found->path, found->rssi);
-        stop_search();
-        snprintf(s_pair_path, sizeof(s_pair_path), "%s", found->path);
-        s_pairing = call_slow(found->path, "Pair", paired);
+    if (!after(s_now, s_searching_since + 2000)) {
+        return;
+    }
+    const bt_device_t *keyboard = s_status == BLUETOOTH_SEARCHING ? bt_pick_keyboard(o) : NULL;
+    const bt_device_t *controller = s_adding ? bt_pick_controller(o) : NULL;
+    if (controller) {
+        pair(controller, true);
+    } else if (keyboard) {
+        pair(keyboard, false);
     }
 }
 
@@ -295,6 +386,7 @@ static void close_bus(void)
     // Requests that were on their way never get an answer now.
     s_bus = sd_bus_close_unref(s_bus);
     s_looking = s_agent = s_searching = s_busy = s_pairing = false;
+    controllers_lost_bus();
     s_status = BLUETOOTH_OFF;
 }
 
@@ -332,6 +424,7 @@ uint32_t bluetooth_run(uint32_t now_ms)
         started = true;
         s_look_at = now_ms;
         s_connect_at = now_ms + 5000; // the service gets the first try
+        s_keyboard_until = now_ms + KEYBOARD_SEARCH_MS;
     }
     if (!s_bus && (!after(now_ms, s_look_at) || !open_bus())) {
         if (after(now_ms, s_look_at)) {

@@ -21,6 +21,9 @@ static link_command_t command(const uint8_t *m, int size)
         if (m[5] == 3 && m[6] == 1) {
             return LINK_POWER_OFF;
         }
+        if (m[5] == 4 && m[6] <= 1) {
+            return m[6] ? LINK_ADD_CONTROLLER : LINK_FORGET_CONTROLLERS;
+        }
     }
     return LINK_NOTHING;
 }
@@ -48,14 +51,14 @@ link_command_t link_feed(link_t *l, uint8_t byte)
 }
 
 size_t link_answer(uint8_t out[LINK_ANSWER_MAX], bool wifi, const char *version, const char *keyboard,
-                   const char *network)
+                   const char *network, const char *controllers)
 {
     memcpy(out, kHead, sizeof(kHead));
     size_t n = sizeof(kHead);
     out[n++] = 0x41;
     out[n++] = wifi;
-    const char *const texts[] = { version, keyboard, network };
-    for (int t = 0; t < 3; t++) {
+    const char *const texts[] = { version, keyboard, network, controllers };
+    for (int t = 0; t < 4; t++) {
         for (int i = 0; texts[t][i] && i < TEXT_MAX; i++) {
             const unsigned char c = (unsigned char)texts[t][i];
             out[n++] = c >= ' ' && c < 127 ? c : '?';

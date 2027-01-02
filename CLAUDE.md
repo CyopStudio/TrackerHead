@@ -21,6 +21,9 @@ When work on this project is picked up again, remind the user of the ESP32-S31 i
   knobs, no typing; the Tracker does push to learn) and CE (absolute CCs in banks, no typing); see knobs.h. CE's CC numbers come from CE's source.
 - The settings page (install/trackerhead-web, Python's standard library only) is a separate program, so
   it can't hold up typing. All of it is behind the password: whoever gets in can replace the software.
+- The card is read-only while the box runs (install/protect.sh). A file that must survive a restart has to be
+  in the list in install/trackerhead-save, also every new one that install.sh installs.
+- src/tracker_link.* and tracker-cycles' tidal/editor/box_link.* share their messages: change both or neither.
 - Encoder hardware stays behind encoder_driver.h. The M5Stack unit needs a STOP between
   writing a register and reading it, and one counter per read (see encoder_m5stack.c).
 - Tests: `make -C pi-box test` and `make -C firmware/test`.

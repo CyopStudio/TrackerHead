@@ -99,6 +99,14 @@ button[aria-pressed=true] { background:var(--on)!important; color:var(--on-text)
 </section>
 
 <section>
+  <h2>MIDI controllers</h2>
+  <p class="soft">Up to three Bluetooth MIDI controllers can play the Tracker, next to the keyboard. Put a new one in pairing mode, then add it.</p>
+  <p id="controllers" role="status"></p>
+  <p><button data-do="add-controller" data-done="Searching for two minutes. The controller must be in pairing mode.">Add a controller</button>
+  <button data-do="forget-controllers" data-sure="Really forget all?" data-done="Forgotten.">Forget all</button></p>
+</section>
+
+<section>
   <h2>Knob unit</h2>
   <label class="check"><input type="checkbox" data-set="encoder_reverse"> Turn the other way round</label>
   <label>One click of a knob counts as
@@ -129,10 +137,13 @@ button[aria-pressed=true] { background:var(--on)!important; color:var(--on-text)
 </section>
 
 <section>
-  <h2>Switch off</h2>
-  <p class="soft">Before you pull the power. Wait until the knob unit's light is off, then ten seconds more.
-    To start again, take the power away and give it back.</p>
-  <button data-do="shutdown" data-sure="Really switch off?" data-done="Switching off.">Switch off the box</button>
+  <h2>Power</h2>
+  <p id="card" role="status"></p>
+  <p><button id="protect" data-do="protect" data-done="Done. Now restart the box." hidden>Protect the card</button>
+  <button data-do="restart" data-sure="Really restart?" data-done="Restarting. This takes about a minute.">Restart the box</button>
+  <button data-do="shutdown" data-sure="Really switch off?" data-done="Switching off. To start again, take the power away and give it back.">Switch off the box</button></p>
+  <p class="soft">With a protected card, only the settings on this page, paired devices, Wi-Fi networks and updates are kept. For
+    other changes to the system: sudo trackerhead protect off</p>
 </section>
 </main>
 
@@ -229,14 +240,23 @@ function show(state) {
   const s = state.status, ce = s.mode === "ce", running = "tracker" in s;
   $("version").textContent = state.version;
   say("s-tracker", !running ? "the box program isn't running" : s.tracker === "1" ? "connected" : "not on the cable", s.tracker === "1" ? "good" : "bad");
-  say("s-keyboard", { off: "Bluetooth isn't working", searching: "searching: put it in pairing mode", waiting: "off or asleep", connected: "connected" }[s.keyboard] || "unknown",
+  say("s-keyboard", { off: "Bluetooth isn't working", searching: "searching: put it in pairing mode", waiting: "off or asleep", connected: "connected", none: "none" }[s.keyboard] || "unknown",
     s.keyboard === "connected" ? "good" : s.keyboard === "off" ? "bad" : "");
   const at = ce && saved ? parse(saved["ce_bank" + s.bank] || "").name || s.bank : "";
   say("s-encoders", s.encoders === "1" ? "connected" + (at ? `, bank ${at}` : "") : "not found", s.encoders === "1" ? "good" : "");
+  say("controllers", s.adding === "1" ? "Searching…" : { none: "None yet.", "off or asleep": "Off or asleep." }[s.controllers] || (s.controllers ? "Connected: " + s.controllers.replace(" connected", "") : ""));
   const w = state.wifi;
   say("s-wifi", w.own ? "the box's own, TrackerHead" : w.network || "not connected", w.own || w.network ? "good" : "");
   $("wifi-message").textContent = w.message; $("wifi-message").hidden = !w.message;
   $("update-message").textContent = state.update; $("update-message").hidden = !state.update;
+  const c = state.card;
+  say("card", c.problem ? `Something is wrong with the protected card: ${c.problem}. Switch off the box before you pull the power.`
+    : c.active && c.wanted ? "You can pull the power at any time. After a change on this page or a new pairing, wait ten seconds first."
+    : c.wanted ? "Restart the box. From then on you can pull the power at any time."
+    : c.active ? "The card is protected until the next restart."
+    : "The card isn't protected: switch off the box before you pull the power, and wait until the knob unit's light has been off for ten seconds.",
+    c.problem ? "bad" : c.active && c.wanted ? "good" : "");
+  $("protect").hidden = c.wanted;
   $("seen").replaceChildren(...w.seen.map(name => option(name, name)));
   if (!saved || !changed().length) {
     const fresh = JSON.stringify(state.settings) !== JSON.stringify(saved);

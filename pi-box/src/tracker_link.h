@@ -13,6 +13,8 @@ typedef enum {
     LINK_WIFI_ON,
     LINK_PAIR,
     LINK_POWER_OFF,
+    LINK_ADD_CONTROLLER,
+    LINK_FORGET_CONTROLLERS,
 } link_command_t;
 
 typedef struct {
@@ -23,8 +25,8 @@ typedef struct {
 // The next byte of MIDI from the Tracker, whatever it is.
 link_command_t link_feed(link_t *l, uint8_t byte);
 
-#define LINK_ANSWER_MAX 96
+#define LINK_ANSWER_MAX 104
 // The answer to LINK_ASK. Returns its size. Texts are cut at 23 characters, and
 // what isn't ASCII becomes "?".
 size_t link_answer(uint8_t out[LINK_ANSWER_MAX], bool wifi, const char *version, const char *keyboard,
-                   const char *network);
+                   const char *network, const char *controllers);

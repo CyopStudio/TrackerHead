@@ -16,6 +16,7 @@
 
 #include "bluetooth.h"
 #include "config.h"
+#include "controllers.h"
 #include "encoders.h"
 #include "key_typing.h"
 #include "keyboard.h"
@@ -158,6 +159,8 @@ static void answer_tracker(void)
         keyboard = "connected";
     } else if (bluetooth_status() == BLUETOOTH_SEARCHING) {
         keyboard = "searching";
+    } else if (bluetooth_status() == BLUETOOTH_NO_KEYBOARD) {
+        keyboard = "none";
     } else if (bluetooth_status() != BLUETOOTH_OFF) {
         keyboard = "off or asleep";
     }
@@ -165,8 +168,12 @@ static void answer_tracker(void)
     if (s_wifi_on) {
         first_line(NETWORK_PATH, network, sizeof(network));
     }
+    char controllers[64] = "searching";
+    if (!bluetooth_adding()) {
+        controllers_text(controllers, sizeof(controllers));
+    }
     uint8_t message[LINK_ANSWER_MAX];
-    midi_out_bytes(message, link_answer(message, s_wifi_on, BOX_VERSION, keyboard, network));
+    midi_out_bytes(message, link_answer(message, s_wifi_on, BOX_VERSION, keyboard, network, controllers));
 }
 
 static void on_tracker_byte(uint8_t byte)
@@ -177,6 +184,8 @@ static void on_tracker_byte(uint8_t byte)
     case LINK_WIFI_ON: set_wifi(true, "the Tracker's menu"); break;
     case LINK_PAIR: bluetooth_forget(); break;
     case LINK_POWER_OFF: power_off(); break;
+    case LINK_ADD_CONTROLLER: bluetooth_add_controller(); break;
+    case LINK_FORGET_CONTROLLERS: bluetooth_forget_controllers(); break;
     case LINK_NOTHING: break;
     }
 }
@@ -251,13 +260,18 @@ static void run_encoders(uint32_t now)
 
 static void write_status(void)
 {
-    static const char *const kKeyboard[] = { "off", "searching", "waiting", "connected" };
-    static char last[256];
-    char text[256];
-    snprintf(text, sizeof(text), "mode = %s\ntracker = %d\nkeyboard = %s\nencoders = %d\nbank = %d\nwifi = %s\n",
+    static const char *const kKeyboard[] = { "off", "searching", "waiting", "connected", "none" };
+    static char last[384];
+    char text[384], controllers[64];
+    controllers_text(controllers, sizeof(controllers));
+    for (char *c = controllers; *c; c++) {
+        *c = (unsigned char)*c < ' ' ? '?' : *c;
+    }
+    snprintf(text, sizeof(text), "mode = %s\ntracker = %d\nkeyboard = %s\nencoders = %d\nbank = %d\nwifi = %s\n"
+             "controllers = %s\nadding = %d\n",
              config_mode_name(s_config.mode), midi_out_connected(),
              keyboard_connected() ? "connected" : kKeyboard[bluetooth_status()], s_encoders_open,
-             s_knobs.bank + 1, s_wifi_on ? "on" : "off");
+             s_knobs.bank + 1, s_wifi_on ? "on" : "off", controllers, bluetooth_adding());
     if (!strcmp(text, last)) {
         return;
     }
@@ -275,6 +289,15 @@ static bool handle_signal(int fd)
 {
     struct signalfd_siginfo info;
     while (read(fd, &info, sizeof(info)) == sizeof(info)) {
+        // From the settings page; these two aren't constants, so not in the switch.
+        if ((int)info.ssi_signo == SIGRTMIN + 1) {
+            bluetooth_add_controller();
+            continue;
+        }
+        if ((int)info.ssi_signo == SIGRTMIN + 2) {
+            bluetooth_forget_controllers();
+            continue;
+        }
         switch (info.ssi_signo) {
         case SIGUSR1: send_test(); break;
         case SIGUSR2: bluetooth_forget(); break;
@@ -292,6 +315,8 @@ static int open_signals(void)
     sigaddset(&set, SIGINT);
     sigaddset(&set, SIGUSR1);
     sigaddset(&set, SIGUSR2);
+    sigaddset(&set, SIGRTMIN + 1);
+    sigaddset(&set, SIGRTMIN + 2);
     sigprocmask(SIG_BLOCK, &set, NULL);
     return signalfd(-1, &set, SFD_NONBLOCK | SFD_CLOEXEC);
 }
@@ -331,6 +356,8 @@ int main(int argc, char **argv)
                 (uint32_t)s_config.repeat_interval_ms);
     s_typing.num_changed = keyboard_num_light;
     keyboard_init(on_keys);
+    controllers_init(midi_out_bytes, s_config.mode != MODE_CE);
+    bluetooth_init(s_config.mode == MODE_CYCLES);
     knobs_init(&s_knobs, midi_out_cc, s_config.mode == MODE_CE, s_config.ce_channel, s_config.ce_banks);
     s_driver = encoders_driver(s_config.encoders);
     uint32_t midi_at = now_ms(), scan_at = midi_at;
@@ -362,18 +389,20 @@ int main(int argc, char **argv)
             sooner(&wait, now, now + (s_encoders_open ? ENCODER_POLL_MS : FIND_MS));
         }
 
-        struct pollfd fds[4 + KEYBOARD_MAX] = {
+        struct pollfd fds[4 + KEYBOARD_MAX + CONTROLLERS_MAX] = {
             { .fd = signals, .events = POLLIN },
             { .fd = folder, .events = POLLIN },
             { .fd = midi_out_fd(), .events = POLLIN }, // -1 is skipped
             bluetooth_poll_fd(),
         };
         const int keyboards = keyboard_poll_fds(fds + 4);
-        if (poll(fds, (nfds_t)(4 + keyboards), wait) < 0 && errno != EINTR) {
+        const int controllers = controllers_poll_fds(fds + 4 + keyboards);
+        if (poll(fds, (nfds_t)(4 + keyboards + controllers), wait) < 0 && errno != EINTR) {
             LOG("poll: %s", strerror(errno));
             return 1;
         }
         keyboard_ready(fds + 4, keyboards);
+        controllers_ready(fds + 4 + keyboards, controllers);
         if (fds[2].revents) {
             midi_out_ready();
         }

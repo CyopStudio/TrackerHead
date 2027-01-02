@@ -1,0 +1,17 @@
+[Unit]
+Description=TrackerHead box: saves settings while the card is protected
+# There only while it is. Starts before the others, so it stops after them.
+ConditionPathIsMountPoint=/media/root-ro
+Before=bluetooth.service NetworkManager.service trackerhead.service trackerhead-web.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/trackerhead/trackerhead-save
+Restart=always
+RestartSec=5
+Nice=10
+MemoryMax=60M
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,254 @@
+#!/usr/bin/python3 -I
+"""Keeps the changes that matter while the card is protected (protect.sh).
+
+The card is read-only then: everything that is written goes to memory and is
+gone when the power is. This program looks every two seconds whether one of the
+files below has changed, and only then makes the card writable for a moment and
+puts them on it. New files are written in full next to the old ones first, then
+they swap names, so a power cut leaves either the old or the new ones.
+
+  trackerhead-save          keep looking (the service)
+  trackerhead-save --now    save now, and end
+"""
+import contextlib
+import fcntl
+import glob
+import os
+import shutil
+import signal
+import stat
+import subprocess
+import sys
+import threading
+import time
+
+CARD = os.environ.get("TRACKERHEAD_CARD", "/media/root-ro")  # the card itself
+TOP = os.environ.get("TRACKERHEAD_TOP", "")                  # what programs see
+STAGE = "/var/lib/trackerhead-save"  # on the card: same file system as the rest
+RUN = os.environ.get("TRACKERHEAD_RUN", "/run")
+LOCK = RUN + "/trackerhead-card.lock"          # also in protect.sh
+UPDATING = RUN + "/trackerhead-updating"       # update.sh is trying a new version
+RESULT = RUN + "/trackerhead-save"             # for the settings page
+FORGET = os.environ.get("TRACKERHEAD_FORGET", "/proc/sys/vm/drop_caches")
+LOOK = 2       # seconds
+GIVE_UP = 120  # seconds of trying to make it read-only, before the page says so
+
+KEEP = [
+    # settings, pairings, Wi-Fi networks
+    "/etc/trackerhead.conf",
+    "/etc/trackerhead-password",
+    "/var/lib/trackerhead-box",
+    "/var/lib/bluetooth",
+    "/etc/NetworkManager/system-connections",
+    "/etc/netplan",
+    # what install.sh installs
+    "/usr/local/bin/trackerhead*",
+    "/usr/local/lib/trackerhead",
+    "/etc/systemd/system/trackerhead*",
+    "/etc/systemd/system/multi-user.target.wants/trackerhead*",
+    "/etc/systemd/system/bluetooth.service.d/trackerhead.conf",
+    "/etc/systemd/logind.conf.d/trackerhead.conf",
+    "/etc/modules-load.d/trackerhead.conf",
+    "/etc/profile.d/trackerhead.sh",
+]
+
+
+def log(text):
+    print(text, flush=True)
+
+
+def wanted(root, path):
+    """Bluetooth notes every device it ever sees: only the paired ones matter."""
+    folder, name = os.path.split(path)
+    if os.path.basename(folder) == "cache" and "/var/lib/bluetooth/" in folder:
+        return os.path.isdir(root + os.path.join(os.path.dirname(folder), name))
+    return True
+
+
+def find(root):
+    """{path: its stat} of every file to keep under root."""
+    found = {}
+
+    def add(path):
+        with contextlib.suppress(FileNotFoundError):
+            info = os.lstat(root + path)
+            if stat.S_ISREG(info.st_mode) or stat.S_ISLNK(info.st_mode):
+                if wanted(root, path):
+                    found[path] = info
+
+    for pattern in KEEP:
+        for top in glob.glob(glob.escape(root) + pattern):
+            add(top[len(root):])
+            if os.path.isdir(top) and not os.path.islink(top):
+                for folder, _, names in os.walk(top):
+                    for name in names:
+                        add(os.path.join(folder, name)[len(root):])
+    return found
+
+
+def signature(files):
+    return {p: (i.st_ino, i.st_mtime_ns, i.st_size, i.st_mode, i.st_uid, i.st_gid) for p, i in files.items()}
+
+
+def same(path, a, b):
+    if (a.st_mode, a.st_uid, a.st_gid) != (b.st_mode, b.st_uid, b.st_gid):
+        return False
+    if stat.S_ISLNK(a.st_mode):
+        return os.readlink(TOP + path) == os.readlink(CARD + path)
+    if a.st_size != b.st_size:
+        return False
+    with open(TOP + path, "rb") as one, open(CARD + path, "rb") as two:
+        return one.read() == two.read()
+
+
+def differences():
+    """Files to put on the card, files to remove from it."""
+    top, card = find(TOP), find(CARD)
+    changed = [p for p in top if p not in card or not same(p, top[p], card[p])]
+    return changed, [p for p in card if p not in top]
+
+
+def sync_folder(path):
+    handle = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
+
+
+def make_folder(path):
+    """The folder on the card, with the owner and rights it has in memory."""
+    if path in ("", "/") or os.path.isdir(CARD + path):
+        return
+    make_folder(os.path.dirname(path))
+    info = os.lstat(TOP + path)
+    os.mkdir(CARD + path)
+    os.chown(CARD + path, info.st_uid, info.st_gid)
+    os.chmod(CARD + path, stat.S_IMODE(info.st_mode))
+    sync_folder(CARD + os.path.dirname(path))
+
+
+def put(changed, gone):
+    stage = CARD + STAGE
+    shutil.rmtree(stage, ignore_errors=True)  # of a save that was cut off
+    os.makedirs(stage, mode=0o700)
+    staged = []
+    for number, path in enumerate(changed):
+        new = f"{stage}/{number}"
+        info = os.lstat(TOP + path)
+        if stat.S_ISLNK(info.st_mode):
+            os.symlink(os.readlink(TOP + path), new)
+            os.lchown(new, info.st_uid, info.st_gid)
+        else:
+            with open(TOP + path, "rb") as source, open(new, "wb") as copy:
+                shutil.copyfileobj(source, copy)
+                os.fchown(copy.fileno(), info.st_uid, info.st_gid)
+                os.fchmod(copy.fileno(), stat.S_IMODE(info.st_mode))
+                copy.flush()
+                os.fsync(copy.fileno())
+        staged.append((new, path))
+    for path in changed:
+        make_folder(os.path.dirname(path))
+    folders = set()
+    for new, path in staged:
+        os.rename(new, CARD + path)
+        folders.add(os.path.dirname(path))
+    for path in gone:
+        os.unlink(CARD + path)
+        folders.add(os.path.dirname(path))
+    for folder in folders:
+        sync_folder(CARD + folder)
+    os.rmdir(stage)
+
+
+def remount(how):
+    subprocess.run(["mount", "-o", "remount," + how, CARD], check=True, capture_output=True)
+
+
+def read_only():
+    return bool(os.statvfs(CARD).f_flag & os.ST_RDONLY)
+
+
+def close():
+    """Makes the card read-only again. That is refused while a file that was
+    replaced is still in use, if only in the system's memory of recent files, or by
+    the update that replaced it. Nothing writes to the card meanwhile, and the
+    service tries again until it works."""
+    os.sync()
+    try:
+        remount("ro")
+    except subprocess.CalledProcessError:
+        with open(FORGET, "w", encoding="ascii") as file:
+            file.write("2\n")
+        remount("ro")
+
+
+def save():
+    """True if the card holds everything now."""
+    with contextlib.suppress(FileNotFoundError):
+        if time.time() - os.stat(UPDATING).st_mtime < 900:
+            return False
+    with open(LOCK, "w", encoding="ascii") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        changed, gone = differences()
+        if not changed and not gone:
+            return True
+        remount("rw")
+        try:
+            put(changed, gone)
+        finally:
+            with contextlib.suppress(subprocess.CalledProcessError):
+                close()
+    log("saved: " + ", ".join(changed + ["-" + path for path in gone]))
+    return True
+
+
+def tell(text):
+    with open(RESULT, "w", encoding="utf-8") as file:
+        file.write(text + "\n")
+
+
+def try_save():
+    try:
+        done = save()
+        if done:
+            tell("ok")
+        return done
+    except (OSError, subprocess.CalledProcessError) as error:
+        detail = getattr(error, "stderr", None) or str(error).encode()
+        text = detail.decode(errors="replace").strip()
+        log(f"can't save: {text}")
+        tell(f"changes aren't kept: {text}")
+        return False
+
+
+def main():
+    if "--now" in sys.argv:
+        return 0 if not os.path.ismount(CARD) or try_save() else 1
+    stop = threading.Event()
+    signal.signal(signal.SIGTERM, lambda *_: stop.set())
+    saved = last = None
+    open_since = None
+    while not stop.wait(LOOK):
+        if read_only():
+            open_since = None
+        else:
+            open_since = open_since or time.monotonic()
+            try:
+                with open(LOCK, "w", encoding="ascii") as lock:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                    close()
+                tell("ok")
+            except (OSError, subprocess.CalledProcessError) as error:
+                if time.monotonic() - open_since > GIVE_UP:
+                    tell("it stays writable: " + str(error))
+        now = signature(find(TOP))
+        # Two looks the same: whoever is writing has finished.
+        if now != saved and now == last and try_save():
+            saved = now
+        last = now
+    return 0 if try_save() else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
