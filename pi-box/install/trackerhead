@@ -1,0 +1,52 @@
+#!/bin/sh
+# Looks after the TrackerHead box program.
+usage() {
+    echo "sudo trackerhead status    what is connected, and the last messages"
+    echo "sudo trackerhead log       follow the messages (Ctrl+C ends it)"
+    echo "sudo trackerhead test      type \"test\" on the Tracker"
+    echo "sudo trackerhead forget    forget the keyboard and search for a new one"
+    echo "sudo trackerhead restart   after a change in /etc/trackerhead.conf"
+    echo "sudo trackerhead password  show the settings page's password, or set it:"
+    echo "sudo trackerhead password NEW"
+    echo "sudo trackerhead protect   is the card protected against power cuts?"
+    echo "sudo trackerhead protect on     (or off, for other changes to the system)"
+    exit 1
+}
+[ $# -eq 1 ] || [ "$1 $#" = "password 2" ] || [ "$1 $#" = "protect 2" ] || usage
+if [ "$(id -u)" != 0 ]; then
+    echo "Put sudo in front: sudo trackerhead $1"
+    exit 1
+fi
+case "$1" in
+status)
+    systemctl --no-pager --lines=25 status trackerhead
+    echo
+    echo "MIDI devices (the Tracker should be here):"
+    cat /proc/asound/cards 2>/dev/null || echo "none"
+    # Low voltage shows here, on a real Pi
+    command -v vcgencmd >/dev/null && vcgencmd get_throttled
+    exit 0
+    ;;
+log) exec journalctl -u trackerhead -f -n 50 -o cat ;;
+test)
+    systemctl kill -s USR1 trackerhead || exit 1
+    sleep 1
+    journalctl -u trackerhead -n 50 -o cat | grep '^test message' | tail -n 1
+    ;;
+forget) systemctl kill -s USR2 trackerhead && echo "Now put the keyboard in Bluetooth pairing mode." ;;
+password)
+    if [ $# -eq 2 ]; then
+        printf '%s' "$2" | LC_ALL=C grep -qxE '[!-~]{8,63}' || {
+            echo "Use 8 to 63 letters, numbers or signs, without spaces."
+            exit 1
+        }
+        (umask 077 && printf '%s' "$2" >/etc/trackerhead-password)
+        echo "Changed."
+    fi
+    echo "Settings page:  http://$(hostname).local"
+    echo "Its password:   $(cat /etc/trackerhead-password)"
+    ;;
+protect) exec sh /usr/local/lib/trackerhead/protect.sh "${2:-state}" ;;
+restart) exec systemctl restart trackerhead ;;
+*) usage ;;
+esac

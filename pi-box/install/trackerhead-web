@@ -1,0 +1,544 @@
+#!/usr/bin/python3 -I
+"""The settings page of the TrackerHead box, and the box's own Wi-Fi.
+
+A program of its own, so that whatever happens here never holds up typing: it
+changes /etc/trackerhead.conf, restarts the box program, and reads what that
+says in /run/trackerhead/status. Only Python's standard library.
+
+Whoever can open the page can replace the box's software, so all of it is
+behind the password in /etc/trackerhead-password.
+"""
+import base64
+import hmac
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import zipfile
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+ROOT = os.environ.get("TRACKERHEAD_ROOT", "")  # for the tests
+BOX = os.environ.get("TRACKERHEAD_BOX", "/usr/local/bin/trackerhead-box")
+LIB = ROOT + "/usr/local/lib/trackerhead"
+CONF = ROOT + "/etc/trackerhead.conf"
+PASSWORD = ROOT + "/etc/trackerhead-password"
+NETWORK = ROOT + "/run/trackerhead/network"  # for the Tracker's menu
+STATUS = ROOT + "/run/trackerhead/status"
+SAVED = ROOT + "/run/trackerhead-save"  # from trackerhead-save
+CARD = ROOT + "/media/root-ro"          # there only while the card is protected
+WORK = ROOT + "/var/lib/trackerhead"
+
+MAX_SETTINGS = 64 * 1024
+MAX_ZIP = 20 * 1024 * 1024
+MAX_UNPACKED = 60 * 1024 * 1024
+NEEDED = ("install.sh", "trackerhead-box", "trackerhead-web", "page.html")
+
+OWN = "trackerhead-own"  # the connection's name in NetworkManager
+OWN_SSID = "TrackerHead"
+OWN_ADDRESS = "10.42.0.1"
+WAIT_FOR_WIFI = 60       # seconds after starting, before the box makes its own
+BOX_GONE = 60            # the box program isn't coming back
+OWN_IDLE = 600           # the box's own Wi-Fi ends after this long with no visitor
+
+
+class Wrong(Exception):
+    """Something to tell the person."""
+
+
+def log(text):
+    print(text, flush=True)
+
+
+def run(*command, timeout=20):
+    """The command's output. Raises Wrong with its last line of complaint."""
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, timeout=timeout,
+                              env={**os.environ, "LC_ALL": "C.UTF-8"})
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise Wrong(f"{command[0]}: {error}") from error
+    if done.returncode:
+        lines = (done.stderr or done.stdout).strip().splitlines()
+        raise Wrong(lines[-1] if lines else f"{command[0]} failed")
+    return done.stdout
+
+
+def pairs(text):
+    """"name = value" lines."""
+    out = {}
+    for line in text.splitlines():
+        name, equals, value = line.partition("=")
+        if equals:
+            out[name.strip()] = value.strip()
+    return out
+
+
+def read(path, default=""):
+    try:
+        with open(path, encoding="utf-8") as file:
+            return file.read()
+    except OSError:
+        return default
+
+
+def write(path, text, mode=0o644):
+    """All of it or nothing, also if the power goes."""
+    with open(path + ".new", "w", encoding="utf-8") as file:
+        os.fchmod(file.fileno(), mode)
+        file.write(text)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(path + ".new", path)
+
+
+def password():
+    return read(PASSWORD).strip()
+
+
+# ---------------------------------------------------------------- settings
+
+s_lock = threading.Lock()
+
+
+def settings():
+    """Every setting, also those that the file doesn't have. The box program
+    knows them and their defaults."""
+    done = subprocess.run([BOX, "--settings", CONF], capture_output=True, text=True, timeout=10)
+    return pairs(done.stdout)
+
+
+def change_settings(changes):
+    known = settings()
+    for name, value in changes.items():
+        if name not in known or not isinstance(value, str) or not re.fullmatch(r"[^\x00-\x1f#]{0,200}", value):
+            raise Wrong(f"{name} can't be set to that.")
+    with s_lock:
+        left = dict(changes)
+        lines = []
+        for line in read(CONF).splitlines():
+            name = line.partition("=")[0].strip()
+            if "=" in line and name in changes:
+                if name not in left:
+                    continue  # a second line for the same setting
+                line = f"{name} = {left.pop(name)}".rstrip()
+            lines.append(line)
+        lines += [f"{name} = {value}".rstrip() for name, value in left.items()]
+        text = "\n".join(lines) + "\n"
+        # The box program is the judge of what is a good value.
+        with tempfile.NamedTemporaryFile("w", suffix=".conf", encoding="utf-8") as trial:
+            trial.write(text)
+            trial.flush()
+            done = subprocess.run([BOX, "--settings", trial.name], capture_output=True, text=True, timeout=10)
+        after = pairs(done.stdout)
+        for name, value in changes.items():
+            if after.get(name) != value.strip():
+                raise Wrong(f"{name} can't be \"{value}\".")
+        write(CONF, text)
+    run("systemctl", "restart", "trackerhead")
+
+
+# ---------------------------------------------------------------- Wi-Fi
+
+class Wifi:
+    """What the box is connected to, through NetworkManager.
+
+    The box's own Wi-Fi is only for setting up: the Pi has one radio for Wi-Fi
+    and Bluetooth, and the keyboard needs it. So it comes when there is no known
+    network after starting, and goes when nobody has looked at the page for a
+    while.
+
+    The Tracker's Config menu can switch all Wi-Fi off. The box program keeps that
+    setting, and says it in the status file."""
+
+    def __init__(self):
+        self.last_visit = time.monotonic()
+        self.message = ""
+        self.busy = threading.Lock()
+        self.seen = []
+        self.now = {"device": "", "network": "", "own": False}
+        self.switch = None  # "on" or "off"; not known yet
+        self.missing = time.monotonic()
+
+    def look(self):
+        """(device, connection) of the Wi-Fi. Connection is "" if there is none."""
+        try:
+            lines = run("nmcli", "-t", "-e", "no", "-f", "DEVICE,TYPE,STATE,CONNECTION", "device").splitlines()
+        except Wrong:
+            lines = []
+        device = connection = ""
+        for line in lines:
+            name, kind, state, used = (line.split(":", 3) + ["", "", ""])[:4]
+            if kind == "wifi":
+                device = name
+                connection = used if state.startswith("connected") else ""
+                break
+        self.now = {"device": device, "network": "" if connection == OWN else connection,
+                    "own": connection == OWN}
+        try:
+            write(NETWORK, f"{OWN_SSID} (its own)" if connection == OWN else connection or "none yet")
+        except OSError:
+            pass  # the box program isn't running
+        return device, connection
+
+    def scan(self):
+        """Names of the networks around, strongest first. Not while the box has
+        its own Wi-Fi: the radio can't do both."""
+        try:
+            found = run("nmcli", "-t", "-e", "no", "-f", "SSID", "device", "wifi", "list",
+                        "--rescan", "auto").splitlines()
+        except Wrong:
+            return
+        names = [name for name in dict.fromkeys(found) if name and name != OWN_SSID]
+        if names:
+            self.seen = names[:30]
+
+    @staticmethod
+    def delete(profile):
+        try:
+            run("nmcli", "-w", "30", "connection", "delete", profile, timeout=40)
+        except Wrong:
+            pass  # not there, or only slow
+
+    def start_own(self, device):
+        self.scan()
+        self.delete(OWN)
+        run("nmcli", "connection", "add", "save", "no", "type", "wifi", "ifname", device,
+            "con-name", OWN, "ssid", OWN_SSID, "autoconnect", "no",
+            "802-11-wireless.mode", "ap", "802-11-wireless.band", "bg", "802-11-wireless.channel", "6",
+            "802-11-wireless-security.key-mgmt", "wpa-psk", "802-11-wireless-security.proto", "rsn",
+            "802-11-wireless-security.pairwise", "ccmp", "802-11-wireless-security.group", "ccmp",
+            "802-11-wireless-security.pmf", "1", "802-11-wireless-security.psk", password(),
+            "ipv4.method", "shared", "ipv4.addresses", OWN_ADDRESS + "/24", "ipv6.method", "disabled")
+        run("nmcli", "-w", "40", "connection", "up", OWN, timeout=60)
+        self.last_visit = time.monotonic()
+        log(f"no known Wi-Fi: made my own, {OWN_SSID}, page at http://{OWN_ADDRESS}")
+
+    def join(self, ssid, key):
+        if not isinstance(ssid, str) or not 1 <= len(ssid.encode()) <= 32 or ssid.startswith("-"):
+            raise Wrong("Fill in the network's name.")
+        if not isinstance(key, str) or not (key == "" or 8 <= len(key.encode()) <= 63):
+            raise Wrong("A Wi-Fi password has 8 to 63 characters.")
+        if not self.busy.acquire(blocking=False):
+            raise Wrong("The box is still busy with the last network.")
+        threading.Thread(target=self._join, args=(ssid, key), daemon=True).start()
+
+    @staticmethod
+    def _profiles():
+        return set(run("nmcli", "-t", "-f", "UUID", "connection", "show").split())
+
+    def _join(self, ssid, key):
+        own = False
+        device = ""
+        try:
+            time.sleep(1.5)  # the page gets its answer first
+            self.message = f"Trying {ssid}..."
+            device, connection = self.look()
+            own = connection == OWN
+            if own:
+                run("nmcli", "-w", "30", "connection", "down", OWN, timeout=40)
+                time.sleep(2)
+            before = self._profiles()
+            try:
+                run("nmcli", "-w", "5", "device", "wifi", "rescan")
+            except Wrong:
+                pass  # it scans by itself as well, and says no to a second one
+            time.sleep(5)
+            try:
+                run("nmcli", "-w", "45", "device", "wifi", "connect", ssid,
+                    *(("password", key) if key else ()), "ifname", device, timeout=60)
+            except Wrong:
+                for profile in self._profiles() - before:
+                    self.delete(profile)
+                raise
+            self.message = f"Connected to {ssid}."
+            log(self.message)
+        except Wrong as error:
+            text = str(error)
+            if "Secrets were required" in text:
+                text = "the password is wrong."
+            elif "No network with SSID" in text:
+                text = "the box doesn't see it. Is it a 2.4 GHz network?"
+            self.message = f"{ssid} didn't work: {text}"
+            log(self.message)
+            if own:
+                try:
+                    self.start_own(device)
+                except Wrong as again:
+                    log(f"my own Wi-Fi didn't start: {again}")
+        finally:
+            self.look()
+            self.busy.release()
+
+    def follow_switch(self):
+        """Turns Wi-Fi on or off as the box program says. Bluetooth isn't touched.
+        True if Wi-Fi has just come on.
+
+        NetworkManager remembers "off" through a restart, so the first look always
+        sets it."""
+        wanted = pairs(read(STATUS)).get("wifi")
+        if wanted in ("on", "off"):
+            self.missing = time.monotonic()
+        elif time.monotonic() - self.missing < BOX_GONE:
+            return False  # it restarts: leave it as it is
+        else:
+            wanted = "on"  # without the box program nothing else could turn it on
+        if wanted == self.switch:
+            return False
+        run("nmcli", "radio", "wifi", wanted)
+        log(f"Wi-Fi is switched {wanted}")
+        self.switch = wanted
+        return wanted == "on"
+
+    def watch(self):
+        """The thread that looks after Wi-Fi on or off and the box's own Wi-Fi."""
+        deadline = time.monotonic() + WAIT_FOR_WIFI
+        waiting = True
+        next_look = 0
+        while True:
+            time.sleep(1)
+            if self.busy.acquire(blocking=False):
+                try:
+                    if self.follow_switch():
+                        deadline = time.monotonic() + WAIT_FOR_WIFI
+                        waiting = True
+                except Wrong as error:
+                    log(f"Wi-Fi on or off: {error}")
+                finally:
+                    self.busy.release()
+            if self.switch == "off":
+                self.now = {"device": "", "network": "", "own": False}
+                continue
+            if time.monotonic() < next_look:
+                continue
+            next_look = time.monotonic() + 5
+            if self.busy.acquire(blocking=False):
+                try:
+                    device, connection = self.look()
+                    if waiting and connection:
+                        waiting = False  # from here on NetworkManager does it
+                        if connection != OWN:
+                            self.scan()
+                    elif waiting and device and time.monotonic() > deadline:
+                        waiting = False
+                        self.start_own(device)
+                    elif connection == OWN and time.monotonic() - self.last_visit > OWN_IDLE:
+                        log("nobody uses my own Wi-Fi, switched off until the next start")
+                        run("nmcli", "-w", "30", "connection", "down", OWN, timeout=40)
+                except Wrong as error:
+                    log(f"Wi-Fi: {error}")
+                finally:
+                    self.busy.release()
+
+
+s_wifi = Wifi()
+
+
+# ---------------------------------------------------------------- updates
+
+def unpack(data):
+    """Checks the zip and unpacks it. Returns the folder."""
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        files = [item for item in archive.infolist() if not item.is_dir()]
+    except (zipfile.BadZipFile, ValueError) as error:
+        raise Wrong("That isn't a zip file.") from error
+    names = []
+    for item in files:
+        found = re.fullmatch(r"trackerhead/([A-Za-z0-9][A-Za-z0-9._-]*)", item.filename)
+        if not found:
+            raise Wrong("That isn't a TrackerHead box zip.")
+        names.append(found.group(1))
+    if not set(NEEDED) <= set(names) or len(names) != len(set(names)):
+        raise Wrong("That isn't a TrackerHead box zip.")
+    if sum(item.file_size for item in files) > MAX_UNPACKED:
+        raise Wrong("That zip is too big.")
+    folder = WORK + "/update"
+    shutil.rmtree(folder, ignore_errors=True)
+    os.makedirs(folder, mode=0o700)
+    try:
+        for item, name in zip(files, names):
+            with open(os.path.join(folder, name), "wb") as out:
+                out.write(archive.read(item))  # also checks its checksum
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError, EOFError) as error:
+        raise Wrong(f"The zip is damaged: {error}") from error
+    with open(os.path.join(folder, "trackerhead-box"), "rb") as program:
+        head = program.read(20)
+    if head[:5] != b"\x7fELF\x02" or head[18:20] != b"\xb7\x00":
+        raise Wrong("The program in that zip isn't for this box.")
+    return folder
+
+
+def update(data):
+    with s_lock:
+        folder = unpack(data)
+        write(WORK + "/update-result", "Installing the update...\n")
+        # It restarts this program too, so it runs on its own.
+        run("systemd-run", "--unit=trackerhead-update", "--collect", "/bin/sh",
+            LIB + "/update.sh", folder)
+
+
+# ---------------------------------------------------------------- the page
+
+def card():
+    """Whether the power can be pulled: protect.sh says the same."""
+    active = any(line.startswith("overlayroot / ") for line in read("/proc/mounts").splitlines())
+    conf = read((CARD if active else ROOT) + "/etc/overlayroot.local.conf")
+    saved = read(SAVED).strip()
+    return {"active": active, "wanted": '\noverlayroot="tmpfs' in "\n" + conf,
+            "problem": saved if active and saved != "ok" else ""}
+
+
+def state():
+    device = dict(s_wifi.now)
+    return {
+        "version": VERSION,
+        "status": pairs(read(STATUS)),
+        "settings": settings(),
+        "wifi": {**device, "message": s_wifi.message, "seen": s_wifi.seen},
+        "card": card(),
+        "update": read(WORK + "/update-result").strip(),
+    }
+
+
+def do_action(what):
+    if what == "forget":
+        run("systemctl", "kill", "-s", "USR2", "trackerhead")
+    elif what == "test":
+        run("systemctl", "kill", "-s", "USR1", "trackerhead")
+    elif what == "add-controller":
+        run("systemctl", "kill", "-s", "RTMIN+1", "trackerhead")
+    elif what == "forget-controllers":
+        run("systemctl", "kill", "-s", "RTMIN+2", "trackerhead")
+    elif what == "protect":
+        # Not from here: this program can't write to the system.
+        run("systemd-run", "--wait", "--pipe", "--quiet", "--collect", "/bin/sh",
+            LIB + "/protect.sh", "on", timeout=600)
+    elif what == "restart":
+        threading.Timer(1, lambda: subprocess.run(["systemctl", "reboot"], check=False)).start()
+    elif what == "shutdown":
+        threading.Timer(1, lambda: subprocess.run(["systemctl", "poweroff"], check=False)).start()
+    else:
+        raise Wrong("The box doesn't know that.")
+
+
+class Page(BaseHTTPRequestHandler):
+    server_version = "TrackerHead"
+    sys_version = ""
+    protocol_version = "HTTP/1.1"
+    timeout = 30
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, status, body, kind="application/json"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body).encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        if status == 401:
+            self.send_header("WWW-Authenticate", 'Basic realm="TrackerHead (any name)", charset="UTF-8"')
+        if self.close_connection:
+            self.send_header("Connection", "close")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self):
+        given = ""
+        kind, _, code = self.headers.get("Authorization", "").partition(" ")
+        if kind.lower() == "basic":
+            try:
+                given = base64.b64decode(code).decode("utf-8").partition(":")[2]
+            except ValueError:
+                pass
+        right = password()
+        if right and hmac.compare_digest(given.encode(), right.encode()):
+            s_wifi.last_visit = time.monotonic()
+            return True
+        if given:
+            time.sleep(1)  # guessing takes long
+        self.close_connection = True
+        self.reply(401, b"The password is in: sudo trackerhead password\n", "text/plain")
+        return False
+
+    def do_GET(self):
+        if not self.allowed():
+            return
+        if self.path == "/":
+            with open(LIB + "/page.html", "rb") as file:
+                self.reply(200, file.read(), "text/html; charset=utf-8")
+        elif self.path == "/state":
+            self.reply(200, state())
+        else:
+            self.reply(404, b"Not here\n", "text/plain")
+
+    def do_POST(self):
+        if not self.allowed():
+            return
+        # Another website can't send this header here, though the browser would
+        # add the password for it.
+        if self.headers.get("X-TrackerHead") != "1":
+            self.close_connection = True
+            self.reply(403, {"error": "Not from the settings page."})
+            return
+        try:
+            size = int(self.headers.get("Content-Length", ""))
+        except ValueError:
+            size = -1
+        if not 0 <= size <= (MAX_ZIP if self.path == "/update" else MAX_SETTINGS):
+            self.close_connection = True
+            self.reply(413, {"error": "That file is too big."})
+            return
+        body = self.rfile.read(size)
+        try:
+            if self.path == "/update":
+                update(body)
+            else:
+                data = json.loads(body)
+                if not isinstance(data, dict):
+                    raise Wrong("The box doesn't know that.")
+                if self.path == "/settings":
+                    change_settings(data)
+                elif self.path == "/wifi":
+                    s_wifi.join(data.get("name"), data.get("password", ""))
+                elif self.path == "/action":
+                    do_action(data.get("do"))
+                else:
+                    raise Wrong("The box doesn't know that.")
+            self.reply(200, {"ok": True})
+        except Wrong as error:
+            self.reply(400, {"error": str(error)})
+        except ValueError:
+            self.reply(400, {"error": "The box doesn't know that."})
+        except (ConnectionError, TimeoutError):
+            raise
+        except (OSError, subprocess.SubprocessError) as error:
+            log(f"{self.path}: {error}")
+            self.reply(500, {"error": f"That failed: {error}"})
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        error = sys.exc_info()[1]
+        if not isinstance(error, (ConnectionError, TimeoutError)):
+            log(f"page: {type(error).__name__}: {error}")
+
+
+if __name__ == "__main__":
+    VERSION = run(BOX, "--version").strip()
+    os.makedirs(WORK, mode=0o700, exist_ok=True)
+    threading.Thread(target=s_wifi.watch, daemon=True).start()
+    port = int(os.environ.get("TRACKERHEAD_PORT", "80"))
+    server = Server(("", port), Page)
+    log(f"settings page on port {port}")
+    server.serve_forever()

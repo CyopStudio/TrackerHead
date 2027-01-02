@@ -1,0 +1,23 @@
+[Unit]
+Description=TrackerHead box: keyboard and encoders to the Tracker
+After=bluetooth.service
+Wants=bluetooth.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/bin/trackerhead-box
+Restart=always
+RestartSec=1
+# Typing goes before whatever else the Pi does.
+Nice=-10
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateNetwork=yes
+RuntimeDirectory=trackerhead
+StateDirectory=trackerhead-box
+
+[Install]
+WantedBy=multi-user.target

@@ -16,8 +16,8 @@ firmware for the original Tracker. It has been tested with one keyboard so far, 
 Redragon Pollux Pro.
 
 **Next prototype:** a separate box built around a Raspberry Pi Zero 2 W, joined to the Tracker
-by one USB cable, with 8 encoders on top. It is a plan so far, not built: see
-[pi-box.md](pi-box.md).
+by one USB cable, with 8 encoders on top. The box isn't built yet: see
+[pi-box.md](pi-box.md). Its software is ready to try: see [pi-box/README.md](pi-box/README.md).
 
 **Planned for the full box:**
 

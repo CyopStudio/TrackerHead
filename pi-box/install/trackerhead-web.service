@@ -1,0 +1,23 @@
+[Unit]
+Description=TrackerHead box: settings page and its own Wi-Fi
+After=NetworkManager.service trackerhead.service
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+ExecStart=/usr/local/lib/trackerhead/trackerhead-web
+Restart=always
+RestartSec=3
+# Typing goes first.
+Nice=10
+NoNewPrivileges=yes
+ProtectHome=yes
+PrivateTmp=yes
+# It writes /etc/trackerhead.conf.
+ProtectSystem=true
+StateDirectory=trackerhead
+StateDirectoryMode=0700
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target
