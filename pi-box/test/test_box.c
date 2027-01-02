@@ -9,6 +9,7 @@
 #include "evdev_keys.h"
 #include "key_typing.h"
 #include "knobs.h"
+#include "tracker_link.h"
 
 static int s_failed;
 #define EXPECT(cond)                                              \
@@ -225,6 +226,27 @@ static void test_encoders(void)
     encoders_update(&e, &st, 3030);
     EXPECT(s_count == 1 && sent(0, 105, 65)); // -2, reversed
 
+    // Held since the start: counted, not sent, until it is let go
+    st.pushed = 0x02;
+    encoders_init(&e, on_turn, on_push, 2, false);
+    s_count = 0;
+    encoders_update(&e, &st, 100);
+    st.count[1] += 4;
+    encoders_update(&e, &st, 110);
+    encoders_update(&e, &st, 2200);
+    EXPECT(s_count == 0 && encoders_held_ms(&e, 2200) > 2000);
+    st.pushed = 0;
+    encoders_update(&e, &st, 2210);
+    EXPECT(s_count == 0 && encoders_held_ms(&e, 2210) == 0);
+    st.pushed = 0x02;
+    encoders_update(&e, &st, 2220);
+    encoders_update(&e, &st, 2230);
+    EXPECT(s_count == 1 && sent(0, 111, 127) && encoders_held_ms(&e, 2230) == 0);
+    st.pushed = 0;
+    encoders_update(&e, &st, 2240);
+    encoders_update(&e, &st, 2250);
+    EXPECT(s_count == 2);
+
     st.pushed = 0x81;
     encoders_update(&e, &st, 3040);
     encoders_update(&e, &st, 3050);
@@ -386,6 +408,42 @@ static void test_config(void)
     EXPECT(again.mode == MODE_CE && again.ce_channel == 16 && again.repeat_delay_ms == 250);
 }
 
+static link_command_t feed(link_t *l, const char *bytes, int size)
+{
+    link_command_t got = LINK_NOTHING;
+    for (int i = 0; i < size; i++) {
+        const link_command_t c = link_feed(l, (uint8_t)bytes[i]);
+        got = c ? c : got;
+    }
+    return got;
+}
+#define FEED(text) feed(&l, text, sizeof(text) - 1)
+
+static void test_link(void)
+{
+    link_t l = { 0 };
+    EXPECT(FEED("\xF0\x7DTH\x01\xF7") == LINK_ASK);
+    EXPECT(FEED("\x90\x40\x7F\xF0\x7DT\xF8H\x02\x01\xFE\x00\xF7") == LINK_WIFI_OFF);
+    EXPECT(FEED("\xF0\x7DTH\x02\x01\x01\xF7") == LINK_WIFI_ON);
+    EXPECT(FEED("\xF0\x7DTH\x02\x02\x01\xF7") == LINK_PAIR);
+    EXPECT(FEED("\xF0\x7DTH\x02\x03\x01\xF7") == LINK_POWER_OFF);
+    // cut, mixed with notes, too long, someone else's, unknown
+    EXPECT(FEED("\xF0\x7DTH\x02\x03\x90\x01\xF7") == LINK_NOTHING);
+    EXPECT(FEED("\x7DTH\x01\xF7") == LINK_NOTHING);
+    EXPECT(FEED("\xF0\x7DTH\x02\x03\x01\x01\xF7") == LINK_NOTHING);
+    EXPECT(FEED("\xF0\x7DTH\x02\x03\x01\x01\x01\x01\xF7") == LINK_NOTHING);
+    EXPECT(FEED("\xF0\x7ETH\x01\xF7") == LINK_NOTHING);
+    EXPECT(FEED("\xF0\x7DTH\x02\x03\x00\xF7\xF0\x7DTH\x02\x09\x01\xF7") == LINK_NOTHING);
+    EXPECT(FEED("\xF0\x7D\xF0\x7DTH\x01\xF7") == LINK_ASK);
+
+    uint8_t out[LINK_ANSWER_MAX];
+    const char want[] = "\xF0\x7DTH\x41\x01" "1.0\0on\0Caf??\0\xF7";
+    EXPECT(link_answer(out, true, "1.0", "on", "Caf\xC3\xA9") == sizeof(want) - 1);
+    EXPECT(!memcmp(out, want, sizeof(want) - 1));
+    const char *all = "123456789012345678901234567890";
+    EXPECT(link_answer(out, false, all, all, all) == 6 + 3 * 24 + 1);
+}
+
 static void test_pick(void)
 {
     static bt_objects_t o = {
@@ -418,6 +476,7 @@ int main(void)
     test_m5stack(1);
     test_m5stack(3);
     test_config();
+    test_link();
     test_pick();
     printf(s_failed ? "%d checks FAILED\n" : "all tests passed\n", s_failed);
     return s_failed != 0;

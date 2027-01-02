@@ -57,11 +57,17 @@ void encoders_update(encoders_t *e, const encoder_state_t *now, uint32_t now_ms)
         e->started = true;
         e->last = *now;
         e->last.pushed = 0;
+        e->held = now->pushed;
+        e->started_at = now_ms;
     }
+    e->held &= now->pushed;
     // Two readings must agree, so that a bouncing contact is one push.
     const uint8_t same = (uint8_t)~(now->pushed ^ e->last.pushed);
     const uint8_t pushed = (uint8_t)((now->pushed & same) | (e->sent_pushed & ~same));
     for (int i = 0; i < ENCODERS; i++) {
+        if (e->held & (1u << i)) {
+            continue;
+        }
         const uint8_t bit = (uint8_t)(1u << i);
         int counts = (int)((uint32_t)now->count[i] - (uint32_t)e->last.count[i]);
         if (counts > MAX_COUNTS || counts < -MAX_COUNTS) {
@@ -76,8 +82,13 @@ void encoders_update(encoders_t *e, const encoder_state_t *now, uint32_t now_ms)
             e->push(i, false);
         }
     }
-    e->sent_pushed = pushed;
+    e->sent_pushed = (uint8_t)(pushed & ~e->held);
     e->last = *now;
+}
+
+uint32_t encoders_held_ms(const encoders_t *e, uint32_t now_ms)
+{
+    return e->held ? now_ms - e->started_at + 1 : 0;
 }
 
 void encoders_lost(encoders_t *e)

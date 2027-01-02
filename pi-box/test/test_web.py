@@ -145,10 +145,32 @@ class Tests(unittest.TestCase):
             self.assertEqual(self.ask("POST", "/update", data)[0], 400)
         self.assertEqual(CALLS, [])
 
+    def test_switch(self):
+        wifi = web.Wifi()
+        self.assertFalse(wifi.follow_switch())  # no status yet: nothing is touched
+        web.write(web.STATUS, "mode = ce\n")     # from a box program before 0.4.0
+        self.assertFalse(wifi.follow_switch())
+        self.assertEqual(CALLS, [])
+        web.write(web.STATUS, "wifi = on\n")
+        self.assertTrue(wifi.follow_switch())   # may have been left off
+        self.assertFalse(wifi.follow_switch())
+        web.write(web.STATUS, "wifi = off\n")
+        ANSWERS["nmcli radio"] = web.Wrong("not now")
+        self.assertRaises(web.Wrong, wifi.follow_switch)
+        ANSWERS.clear()
+        self.assertFalse(wifi.follow_switch())  # tried again
+        os.remove(web.STATUS)
+        self.assertFalse(wifi.follow_switch())  # the box program restarts
+        self.assertEqual([call[-1] for call in CALLS], ["on", "off", "off"])
+        wifi.missing -= web.BOX_GONE            # or is gone for good
+        self.assertTrue(wifi.follow_switch())
+        self.assertFalse(wifi.follow_switch())
+
     def test_wifi(self):
         wifi = web.Wifi()
         ANSWERS["nmcli -t -e no -f DEVICE"] = "lo:loopback:connected (externally):lo\nwlan0:wifi:connected:Home: 2\n"
         self.assertEqual(wifi.look(), ("wlan0", "Home: 2"))
+        self.assertEqual(web.read(web.NETWORK), "Home: 2")
         for name, key in (("", "12345678"), ("-x", "12345678"), ("Home", "short"), ("x" * 33, "12345678"), (None, "")):
             self.assertRaises(web.Wrong, wifi.join, name, key)
         self.assertEqual(wifi.seen, [])

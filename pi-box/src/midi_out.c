@@ -12,11 +12,13 @@
 
 static char s_device[64];
 static bool s_log;
+static midi_in_fn s_on_byte;
 static int s_fd = -1;
 static int s_last_error;
 
-void midi_out_init(const char *device, bool log)
+void midi_out_init(const char *device, bool log, midi_in_fn on_byte)
 {
+    s_on_byte = on_byte;
     snprintf(s_device, sizeof(s_device), "%s", device);
     s_log = log;
 }
@@ -106,9 +108,12 @@ bool midi_out_find(void)
 
 void midi_out_ready(void)
 {
-    uint8_t dropped[256];
+    uint8_t data[256];
     while (s_fd >= 0) {
-        const ssize_t n = read(s_fd, dropped, sizeof(dropped));
+        const ssize_t n = read(s_fd, data, sizeof(data));
+        for (ssize_t i = 0; i < n; i++) {
+            s_on_byte(data[i]);
+        }
         if (n > 0 || (n < 0 && errno == EINTR)) {
             continue;
         }
@@ -125,11 +130,16 @@ void midi_out_cc(uint8_t channel, uint8_t cc, uint8_t value)
     if (s_log) {
         LOG("MIDI ch %u CC %u = %u%s", channel, msg[1], msg[2], s_fd < 0 ? " (no Tracker)" : "");
     }
+    midi_out_bytes(msg, sizeof(msg));
+}
+
+void midi_out_bytes(const uint8_t *data, size_t size)
+{
     if (s_fd < 0) {
         return;
     }
-    const ssize_t n = write(s_fd, msg, sizeof(msg));
-    if (n == (ssize_t)sizeof(msg)) {
+    const ssize_t n = write(s_fd, data, size);
+    if (n == (ssize_t)size) {
         return;
     }
     if (n < 0 && (errno == ENODEV || errno == EIO || errno == EBADFD)) {

@@ -6,6 +6,7 @@
 #include <errno.h>
 #include <poll.h>
 #include <signal.h>
+#include <spawn.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/inotify.h>
@@ -21,11 +22,17 @@
 #include "knobs.h"
 #include "log.h"
 #include "midi_out.h"
+#include "tracker_link.h"
 
+#define WIFI_PATH "/var/lib/trackerhead-box/wifi" // "off", or anything else for on
+#define NETWORK_PATH "/run/trackerhead/network"   // from the settings page: what it is on
 #define STATUS_PATH "/run/trackerhead/status" // for the settings page
 #define CONFIG_PATH "/etc/trackerhead.conf"
 #define FIND_MS 500 // how often missing hardware is looked for
 #define LIGHT_MS 250
+#define HOLD_MS 2000        // a knob held while starting turns Wi-Fi on
+#define HOLD_WITHIN_MS 60000 // only when the knobs are found this soon after starting
+#define FLASH_MS 1500
 
 static config_t s_config;
 static typing_t s_typing;
@@ -34,6 +41,11 @@ static encoders_t s_encoders;
 static const encoder_driver_t *s_driver;
 static encoder_state_t s_encoder_state;
 static bool s_encoders_open;
+static bool s_wifi_on = true;
+static link_t s_link;
+static uint32_t s_started_at;
+static uint32_t s_flash_until; // all lights white, if s_flash
+static bool s_flash;
 
 static uint32_t now_ms(void)
 {
@@ -94,6 +106,81 @@ static void send_test(void)
     }
 }
 
+static void first_line(const char *path, char *out, size_t size)
+{
+    out[0] = 0;
+    FILE *f = fopen(path, "r");
+    if (f) {
+        if (!fgets(out, (int)size, f)) {
+            out[0] = 0;
+        }
+        fclose(f);
+    }
+    out[strcspn(out, "\n")] = 0;
+}
+
+// The settings page's program sees it in the status file and does it.
+static void set_wifi(bool on, const char *who)
+{
+    if (on == s_wifi_on) {
+        return;
+    }
+    s_wifi_on = on;
+    LOG("Wi-Fi %s, by %s", on ? "on" : "off", who);
+    FILE *f = fopen(WIFI_PATH ".new", "w");
+    if (!f) {
+        LOG("can't keep that for the next start: %s", strerror(errno));
+        return;
+    }
+    fputs(on ? "on\n" : "off\n", f);
+    fflush(f);
+    fsync(fileno(f));
+    fclose(f);
+    rename(WIFI_PATH ".new", WIFI_PATH);
+}
+
+static void power_off(void)
+{
+    LOG("the Tracker's menu switches the box off");
+    char *const args[] = { "systemctl", "poweroff", NULL };
+    extern char **environ;
+    pid_t pid;
+    const int error = posix_spawnp(&pid, args[0], NULL, NULL, args, environ);
+    if (error) {
+        LOG("that failed: %s", strerror(error));
+    }
+}
+
+static void answer_tracker(void)
+{
+    const char *keyboard = "Bluetooth is off";
+    if (keyboard_connected()) {
+        keyboard = "connected";
+    } else if (bluetooth_status() == BLUETOOTH_SEARCHING) {
+        keyboard = "searching";
+    } else if (bluetooth_status() != BLUETOOTH_OFF) {
+        keyboard = "off or asleep";
+    }
+    char network[64] = "-";
+    if (s_wifi_on) {
+        first_line(NETWORK_PATH, network, sizeof(network));
+    }
+    uint8_t message[LINK_ANSWER_MAX];
+    midi_out_bytes(message, link_answer(message, s_wifi_on, BOX_VERSION, keyboard, network));
+}
+
+static void on_tracker_byte(uint8_t byte)
+{
+    switch (link_feed(&s_link, byte)) {
+    case LINK_ASK: answer_tracker(); break;
+    case LINK_WIFI_OFF: set_wifi(false, "the Tracker's menu"); break;
+    case LINK_WIFI_ON: set_wifi(true, "the Tracker's menu"); break;
+    case LINK_PAIR: bluetooth_forget(); break;
+    case LINK_POWER_OFF: power_off(); break;
+    case LINK_NOTHING: break;
+    }
+}
+
 // Red: no Tracker. Blinking blue: searching for a keyboard. Blue: the keyboard
 // isn't here. Green: ready, which only takes a keyboard for Tracker Cycles. Off: the program isn't running.
 static uint32_t light_colour(uint32_t now)
@@ -137,9 +224,22 @@ static void run_encoders(uint32_t now)
         return;
     }
     encoders_update(&s_encoders, &s_encoder_state, now);
+    static bool hold_done;
+    if (!hold_done && now - s_started_at > HOLD_WITHIN_MS) {
+        hold_done = true;
+    }
+    if (!hold_done && encoders_held_ms(&s_encoders, now) > HOLD_MS) {
+        hold_done = true;
+        set_wifi(true, "a knob held at the start");
+        s_flash = true;
+        s_flash_until = now + FLASH_MS;
+    }
+    if (s_flash && (int32_t)(now - s_flash_until) >= 0) {
+        s_flash = false;
+    }
     // One light per reading, so that the knobs never wait for all nine.
     for (int i = 0; s_driver->light && i < LIGHTS; i++) {
-        const uint32_t colour = i == STATUS_LIGHT ? light_colour(now) : knobs_light(&s_knobs, i);
+        const uint32_t colour = s_flash ? 0x202020 : i == STATUS_LIGHT ? light_colour(now) : knobs_light(&s_knobs, i);
         if (colour != lights[i]) {
             if (s_driver->light(i, colour)) {
                 lights[i] = colour;
@@ -154,10 +254,10 @@ static void write_status(void)
     static const char *const kKeyboard[] = { "off", "searching", "waiting", "connected" };
     static char last[256];
     char text[256];
-    snprintf(text, sizeof(text), "mode = %s\ntracker = %d\nkeyboard = %s\nencoders = %d\nbank = %d\n",
+    snprintf(text, sizeof(text), "mode = %s\ntracker = %d\nkeyboard = %s\nencoders = %d\nbank = %d\nwifi = %s\n",
              config_mode_name(s_config.mode), midi_out_connected(),
              keyboard_connected() ? "connected" : kKeyboard[bluetooth_status()], s_encoders_open,
-             s_knobs.bank + 1);
+             s_knobs.bank + 1, s_wifi_on ? "on" : "off");
     if (!strcmp(text, last)) {
         return;
     }
@@ -214,6 +314,10 @@ int main(int argc, char **argv)
     if (config_load(&s_config, path) < 0) {
         LOG("no %s, using the defaults", path);
     }
+    char wifi[8];
+    first_line(WIFI_PATH, wifi, sizeof(wifi));
+    s_wifi_on = strcmp(wifi, "off") != 0;
+    s_started_at = now_ms();
     const int signals = open_signals();
     const int folder = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (signals < 0 || folder < 0) {
@@ -222,7 +326,7 @@ int main(int argc, char **argv)
     }
     inotify_add_watch(folder, "/dev/input", IN_CREATE | IN_ATTRIB);
 
-    midi_out_init(s_config.midi_device, s_config.log_midi);
+    midi_out_init(s_config.midi_device, s_config.log_midi, on_tracker_byte);
     typing_init(&s_typing, send_key, (uint32_t)s_config.repeat_delay_ms,
                 (uint32_t)s_config.repeat_interval_ms);
     s_typing.num_changed = keyboard_num_light;

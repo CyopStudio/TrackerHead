@@ -17,6 +17,7 @@ ProtectHome=yes
 PrivateTmp=yes
 PrivateNetwork=yes
 RuntimeDirectory=trackerhead
+StateDirectory=trackerhead-box
 
 [Install]
 WantedBy=multi-user.target

@@ -28,6 +28,7 @@ BOX = os.environ.get("TRACKERHEAD_BOX", "/usr/local/bin/trackerhead-box")
 LIB = ROOT + "/usr/local/lib/trackerhead"
 CONF = ROOT + "/etc/trackerhead.conf"
 PASSWORD = ROOT + "/etc/trackerhead-password"
+NETWORK = ROOT + "/run/trackerhead/network"  # for the Tracker's menu
 STATUS = ROOT + "/run/trackerhead/status"
 WORK = ROOT + "/var/lib/trackerhead"
 
@@ -40,6 +41,7 @@ OWN = "trackerhead-own"  # the connection's name in NetworkManager
 OWN_SSID = "TrackerHead"
 OWN_ADDRESS = "10.42.0.1"
 WAIT_FOR_WIFI = 60       # seconds after starting, before the box makes its own
+BOX_GONE = 60            # the box program isn't coming back
 OWN_IDLE = 600           # the box's own Wi-Fi ends after this long with no visitor
 
 
@@ -146,7 +148,10 @@ class Wifi:
     The box's own Wi-Fi is only for setting up: the Pi has one radio for Wi-Fi
     and Bluetooth, and the keyboard needs it. So it comes when there is no known
     network after starting, and goes when nobody has looked at the page for a
-    while."""
+    while.
+
+    The Tracker's Config menu can switch all Wi-Fi off. The box program keeps that
+    setting, and says it in the status file."""
 
     def __init__(self):
         self.last_visit = time.monotonic()
@@ -154,6 +159,8 @@ class Wifi:
         self.busy = threading.Lock()
         self.seen = []
         self.now = {"device": "", "network": "", "own": False}
+        self.switch = None  # "on" or "off"; not known yet
+        self.missing = time.monotonic()
 
     def look(self):
         """(device, connection) of the Wi-Fi. Connection is "" if there is none."""
@@ -170,6 +177,10 @@ class Wifi:
                 break
         self.now = {"device": device, "network": "" if connection == OWN else connection,
                     "own": connection == OWN}
+        try:
+            write(NETWORK, f"{OWN_SSID} (its own)" if connection == OWN else connection or "none yet")
+        except OSError:
+            pass  # the box program isn't running
         return device, connection
 
     def scan(self):
@@ -261,11 +272,48 @@ class Wifi:
             self.look()
             self.busy.release()
 
+    def follow_switch(self):
+        """Turns Wi-Fi on or off as the box program says. Bluetooth isn't touched.
+        True if Wi-Fi has just come on.
+
+        NetworkManager remembers "off" through a restart, so the first look always
+        sets it."""
+        wanted = pairs(read(STATUS)).get("wifi")
+        if wanted in ("on", "off"):
+            self.missing = time.monotonic()
+        elif time.monotonic() - self.missing < BOX_GONE:
+            return False  # it restarts: leave it as it is
+        else:
+            wanted = "on"  # without the box program nothing else could turn it on
+        if wanted == self.switch:
+            return False
+        run("nmcli", "radio", "wifi", wanted)
+        log(f"Wi-Fi is switched {wanted}")
+        self.switch = wanted
+        return wanted == "on"
+
     def watch(self):
-        """The thread that looks after the box's own Wi-Fi."""
+        """The thread that looks after Wi-Fi on or off and the box's own Wi-Fi."""
         deadline = time.monotonic() + WAIT_FOR_WIFI
         waiting = True
+        next_look = 0
         while True:
+            time.sleep(1)
+            if self.busy.acquire(blocking=False):
+                try:
+                    if self.follow_switch():
+                        deadline = time.monotonic() + WAIT_FOR_WIFI
+                        waiting = True
+                except Wrong as error:
+                    log(f"Wi-Fi on or off: {error}")
+                finally:
+                    self.busy.release()
+            if self.switch == "off":
+                self.now = {"device": "", "network": "", "own": False}
+                continue
+            if time.monotonic() < next_look:
+                continue
+            next_look = time.monotonic() + 5
             if self.busy.acquire(blocking=False):
                 try:
                     device, connection = self.look()
@@ -283,7 +331,6 @@ class Wifi:
                     log(f"Wi-Fi: {error}")
                 finally:
                     self.busy.release()
-            time.sleep(5)
 
 
 s_wifi = Wifi()
