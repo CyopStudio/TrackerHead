@@ -281,12 +281,13 @@ And for 0.4.0, on 2027-01-02:
 - the protected card: it starts read-only, a pairing, the settings and an update from the page are still there
   after the power was cut. In 19 more cuts while settings and pairings kept changing (one of them in the middle of
   writing), the card's file system was whole and every file was the old or the new one. A real card that loses
-  power while it writes may behave worse than the emulated one
+  power while it writes may behave worse than the emulated one. The box started
+  again from the card that was cut in the middle, and keyboard and controller reconnected
 - a pretend Bluetooth MIDI controller next to the pretend keyboard: added, playing while the keyboard
   types, its held note let go when it disappears, back by itself
 - the questions and answers of the Tracker's menu, as SysEx over the pretend USB port, and both
-  sides' code against each other on a PC. Wi-Fi on and off and switching off from the menu, and
-  holding a knob at the start, only on a PC
+  sides' code against each other on a PC. Wi-Fi off, on, and switching the box off, asked that way.
+  Holding a knob at the start only ran on a PC
 
 The encoder code has only been tested on a PC, against a copy of the unit's behaviour
 written from [M5Stack's firmware source](https://github.com/m5stack/M5Unit-8Encoder-Internal-FW).
